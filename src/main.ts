@@ -1087,16 +1087,19 @@ async function openByName() {
   try {
     if (currentBoard === 'guilds') {
       const resolvedG = await resolveGuildByName(nm);
+      if (gen !== searchGen) return;
       if (!resolvedG) { show(guildNotFoundMessage(nm)); return; }
       show('');
       await openGuildScoreSheet(Number(resolvedG.id), resolvedG.name || nm, resolvedG.realm);
     } else {
       const resolved = await resolveCharacterByName(nm);
+      if (gen !== searchGen) return;
       if (!resolved) { show(playerNotFoundMessage(nm)); return; }
       show('');
       await openScoreSheet(Number(resolved.id), resolved.name || nm, resolved.career);
     }
   } catch {
+    if (gen !== searchGen) return;
     show(API_UNREACHABLE_MESSAGE);
   }
 }
@@ -1115,6 +1118,8 @@ const initialNameParam = (qs.get('name') || '').trim();
 const initialGnameParam = (qs.get('gname') || '').trim();
 const initialGuildIdParam = (() => { const s = qs.get('guild'); const n = s ? Number(s) : NaN; return Number.isFinite(n) ? n : null; })();
 async function openFromShareLink() {
+  const hasShare = initialCharIdParam != null || initialGuildIdParam != null || !!initialGnameParam || !!initialNameParam;
+  if (!hasShare) return;
   const gen = ++searchGen;
   const show = (text: string) => { if (gen === searchGen) setSearchStatus(text); };
   try {
