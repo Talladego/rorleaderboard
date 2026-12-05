@@ -15,6 +15,7 @@ import {
 } from '../src/escapeHtml.ts';
 import { renderRows } from '../src/ui/table.ts';
 import { setModalLoading } from '../src/ui/modal.ts';
+import { guildNotFoundMessage, playerNotFoundMessage } from '../src/searchStatus.ts';
 
 const PAYLOAD = '<img src=x onerror=alert(1)>';
 const BREAKOUT = '"><img src=x onerror=alert(1)>';
@@ -205,6 +206,31 @@ assert.equal(escapeHtml("O'Brien"), 'O&#39;Brien');
   assert.match(table, /escapeHtml\(origName\)/);
   assert.match(table, /escapeHtml\(guildName\)/);
   assert.doesNotMatch(table, /onerror="this\.onerror=null;this\.src='\$\{/);
+}
+
+{
+  const { document } = parseHTML('<!doctype html><html><body><span id="status" class="muted"></span></body></html>');
+  const status = document.getElementById('status');
+  assert.ok(status);
+  status.textContent = playerNotFoundMessage(PAYLOAD);
+  assert.equal(status.textContent, `No player named "${PAYLOAD}" found`);
+  assert.equal(status.childElementCount, 0);
+  assert.equal(status.querySelector('img'), null);
+  assert.equal(document.querySelector('img[src="x"]'), null);
+  assert.match(status.innerHTML, /&lt;img/);
+  status.textContent = guildNotFoundMessage(PAYLOAD);
+  assert.equal(status.textContent, `No guild named "${PAYLOAD}" found`);
+  assert.equal(status.childElementCount, 0);
+  assert.equal(status.querySelector('img'), null);
+  assert.equal(document.querySelector('img[src="x"]'), null);
+}
+
+{
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /status\.textContent = text/);
+  assert.doesNotMatch(main, /status\.innerHTML/);
+  assert.match(main, /playerNotFoundMessage\(/);
+  assert.match(main, /guildNotFoundMessage\(/);
 }
 
 console.log('XSS check passed: payload renders as text and creates no element.');

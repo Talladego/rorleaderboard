@@ -1,4 +1,5 @@
-import { gql, WEEKLY_QUERY, MONTHLY_QUERY, WEEKLY_GUILD_QUERY, MONTHLY_GUILD_QUERY, fetchCharacterInfo, resolveCharacterByName, resolveGuildByName, WEEKLY_QUERY_NO_GUILD, MONTHLY_QUERY_NO_GUILD } from './api/graphql';
+import { gql, WEEKLY_QUERY, MONTHLY_QUERY, WEEKLY_GUILD_QUERY, MONTHLY_GUILD_QUERY, fetchCharacterInfo, lookupCharacterById, lookupGuildById, resolveCharacterByName, resolveGuildByName, WEEKLY_QUERY_NO_GUILD, MONTHLY_QUERY_NO_GUILD } from './api/graphql';
+import { API_UNREACHABLE_MESSAGE, SEARCHING_MESSAGE, guildNotFoundMessage, playerNotFoundMessage } from './searchStatus';
 import { renderRows, updateSortHeaderState } from './ui/table';
 import { Row, SortDir, SortField, sortRows, getPeriodBounds, careerLabel, LifetimeStats } from './logic';
 import { careerIconHtml, escapeHtml, gearPlannerHref, scoreSheetNameMarkup } from './escapeHtml';
@@ -670,10 +671,16 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
   try { await renderModal(); } catch { setModalBody('<div class="muted">Failed to load details. Please try again.</div>'); }
 }
 
+let searchNote = '';
+let searchGen = 0;
+function setSearchStatus(text: string) {
+  searchNote = text;
+  if (status) status.textContent = text;
+}
 function setBusy(b: boolean) {
   if (periodPrevBtn) periodPrevBtn.disabled = b;
   if (periodNextBtn) periodNextBtn.disabled = b;
-  if (status) status.textContent = b ? 'Loading…' : '';
+  if (status) status.textContent = b ? 'Loading…' : searchNote;
   if (modeSelect) modeSelect.disabled = b;
   if (showByNameBtn) showByNameBtn.disabled = b;
 }
@@ -1020,7 +1027,6 @@ async function fetchAndRender(ev?: Event) {
     showError(String(e?.message || e));
   } finally {
     setBusy(false);
-    if (status) status.textContent = '';
   }
 }
 
@@ -1075,24 +1081,27 @@ if (boardSelect) {
 async function openByName() {
   const nm = (nameInput?.value || '').trim();
   if (!nm) return;
-  setBusy(true);
+  const gen = ++searchGen;
+  const show = (text: string) => { if (gen === searchGen) setSearchStatus(text); };
+  show(SEARCHING_MESSAGE);
   try {
     if (currentBoard === 'guilds') {
       const resolvedG = await resolveGuildByName(nm);
-      if (!resolvedG) { if (status) status.textContent = `No guild found named "${nm}"`; return; }
+      if (!resolvedG) { show(guildNotFoundMessage(nm)); return; }
+      show('');
       await openGuildScoreSheet(Number(resolvedG.id), resolvedG.name || nm, resolvedG.realm);
     } else {
       const resolved = await resolveCharacterByName(nm);
-      if (!resolved) { if (status) status.textContent = `No character found named "${nm}"`; return; }
-      await openScoreSheet(Number(resolved.id), resolved.name || nm);
+      if (!resolved) { show(playerNotFoundMessage(nm)); return; }
+      show('');
+      await openScoreSheet(Number(resolved.id), resolved.name || nm, resolved.career);
     }
-  } catch (e:any) {
-    if (status) status.textContent = String(e?.message || 'Failed to resolve character');
-  } finally {
-    setBusy(false);
+  } catch {
+    show(API_UNREACHABLE_MESSAGE);
   }
 }
 showByNameBtn?.addEventListener('click', () => { openByName(); });
+nameInput?.addEventListener('input', () => { searchGen++; setSearchStatus(''); });
 nameInput?.addEventListener('keydown', (ev: KeyboardEvent) => {
   if (ev.key === 'Enter') { ev.preventDefault(); openByName(); }
 });
@@ -1102,13 +1111,58 @@ updatePeriodTitle();
 updateNameHeaderLabel();
 updateFooterPlaceholder();
 const initialCharIdParam = (() => { const s = qs.get('char'); const n = s ? Number(s) : NaN; return Number.isFinite(n) ? n : null; })();
-const initialCharNameParam = qs.get('name') || null;
+const initialNameParam = (qs.get('name') || '').trim();
+const initialGnameParam = (qs.get('gname') || '').trim();
 const initialGuildIdParam = (() => { const s = qs.get('guild'); const n = s ? Number(s) : NaN; return Number.isFinite(n) ? n : null; })();
-const initialGuildNameParam = qs.get('name') || qs.get('gname') || null;
-fetchAndRender().then(async () => {
-  if (initialCharIdParam != null) {
-    try { await openScoreSheet(initialCharIdParam, initialCharNameParam || 'Character'); } catch {}
-  } else if (initialGuildIdParam != null) {
-    try { await openGuildScoreSheet(initialGuildIdParam, initialGuildNameParam || 'Guild'); } catch {}
+async function openFromShareLink() {
+  const gen = ++searchGen;
+  const show = (text: string) => { if (gen === searchGen) setSearchStatus(text); };
+  try {
+    if (initialCharIdParam != null) {
+      show(SEARCHING_MESSAGE);
+      const info = await lookupCharacterById(initialCharIdParam);
+      if (gen !== searchGen) return;
+      if (!info) { show(playerNotFoundMessage(initialNameParam || 'Character')); return; }
+      show('');
+      await openScoreSheet(Number(info.id), info.name || initialNameParam || 'Character', info.career);
+      return;
+    }
+    if (initialGuildIdParam != null) {
+      show(SEARCHING_MESSAGE);
+      const info = await lookupGuildById(initialGuildIdParam);
+      if (gen !== searchGen) return;
+      if (!info) { show(guildNotFoundMessage(initialGnameParam || initialNameParam || 'Guild')); return; }
+      show('');
+      await openGuildScoreSheet(Number(info.id), info.name || initialNameParam || initialGnameParam || 'Guild', info.realm);
+      return;
+    }
+    if (initialGnameParam) {
+      show(SEARCHING_MESSAGE);
+      const resolved = await resolveGuildByName(initialGnameParam);
+      if (gen !== searchGen) return;
+      if (!resolved) { show(guildNotFoundMessage(initialGnameParam)); return; }
+      show('');
+      await openGuildScoreSheet(Number(resolved.id), resolved.name || initialGnameParam, resolved.realm);
+      return;
+    }
+    if (initialNameParam) {
+      show(SEARCHING_MESSAGE);
+      if (currentBoard === 'guilds') {
+        const resolved = await resolveGuildByName(initialNameParam);
+        if (gen !== searchGen) return;
+        if (!resolved) { show(guildNotFoundMessage(initialNameParam)); return; }
+        show('');
+        await openGuildScoreSheet(Number(resolved.id), resolved.name || initialNameParam, resolved.realm);
+      } else {
+        const resolved = await resolveCharacterByName(initialNameParam);
+        if (gen !== searchGen) return;
+        if (!resolved) { show(playerNotFoundMessage(initialNameParam)); return; }
+        show('');
+        await openScoreSheet(Number(resolved.id), resolved.name || initialNameParam, resolved.career);
+      }
+    }
+  } catch {
+    show(API_UNREACHABLE_MESSAGE);
   }
-});
+}
+fetchAndRender().then(() => { openFromShareLink(); });

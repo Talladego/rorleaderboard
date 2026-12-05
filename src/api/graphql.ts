@@ -153,11 +153,14 @@ export const MONTHLY_GUILD_QUERY = `
   }
 `;
 
-// Fetch character info by ID (career, level, renownRank)
-export async function fetchCharacterInfo(
+type CharacterInfo = { id: string | number; name?: string; career?: string; level?: number; renownRank?: number; guild?: { id?: string | number; name?: string; realm?: string } };
+
+// Fetch character info by ID. Returns null when the id is absent.
+// Throws on fetch failure, non-2xx, or GraphQL errors (after the guild-field fallback).
+export async function lookupCharacterById(
   id: number | string,
   options?: { signal?: AbortSignal }
-): Promise<{ id: string | number; name?: string; career?: string; level?: number; renownRank?: number; guild?: { id?: string | number; name?: string; realm?: string } } | null> {
+): Promise<CharacterInfo | null> {
   const queryWithGuild = `
     query CharacterInfo($id: ID!) {
       character(id: $id) {
@@ -181,81 +184,99 @@ export async function fetchCharacterInfo(
       }
     }
   `;
-  // Try with guild first; if schema doesn't support it, fall back without guild
+  // Try with guild first; if that field is unsupported, fall back without guild.
   try {
-  const data = await gql<any>(queryWithGuild, { id: String(id) }, { signal: options?.signal });
+    const data = await gql<any>(queryWithGuild, { id: String(id) }, { signal: options?.signal });
     const c = data?.character;
     if (!c) return null;
-  const gm = c.guildMembership;
-  const g = gm?.guild;
-  return { id: c.id, name: c.name, career: c.career, level: c.level, renownRank: c.renownRank, guild: g ? { id: g.id, name: g.name, realm: g.realm } : undefined };
-  } catch {
-    try {
-      const data = await gql<any>(queryNoGuild, { id: String(id) }, { signal: options?.signal });
-      const c = data?.character;
-      if (!c) return null;
-      return { id: c.id, name: c.name, career: c.career, level: c.level, renownRank: c.renownRank };
-    } catch {
-      return null;
-    }
+    const g = c.guildMembership?.guild;
+    return { id: c.id, name: c.name, career: c.career, level: c.level, renownRank: c.renownRank, guild: g ? { id: g.id, name: g.name, realm: g.realm } : undefined };
+  } catch (err) {
+    if (options?.signal?.aborted) throw err;
+    const data = await gql<any>(queryNoGuild, { id: String(id) }, { signal: options?.signal });
+    const c = data?.character;
+    if (!c) return null;
+    return { id: c.id, name: c.name, career: c.career, level: c.level, renownRank: c.renownRank };
   }
 }
 
-// Resolve a character by exact name.
+// Same lookup, with failures reported as "not loaded" for the open score sheet.
+export async function fetchCharacterInfo(
+  id: number | string,
+  options?: { signal?: AbortSignal }
+): Promise<CharacterInfo | null> {
+  try {
+    return await lookupCharacterById(id, options);
+  } catch {
+    return null;
+  }
+}
+
+export async function lookupGuildById(
+  id: number | string,
+  options?: { signal?: AbortSignal }
+): Promise<{ id: string | number; name: string; realm?: string } | null> {
+  const q = `
+    query GuildInfo($id: ID!) {
+      guild(id: $id) { id name realm }
+    }
+  `;
+  const data = await gql<any>(q, { id: String(id) }, { signal: options?.signal });
+  const g = data?.guild;
+  if (!g?.id) return null;
+  return { id: g.id, name: g.name || 'Guild', realm: g.realm };
+}
+
+// Resolve a character by exact name. Null means the API found nobody.
+// Throws on fetch failure, non-2xx, or GraphQL errors.
 export async function resolveCharacterByName(name: string, options?: { signal?: AbortSignal }): Promise<{ id: string | number; name: string; career?: string; level?: number; renownRank?: number } | null> {
   const nm = String(name).trim();
   if (!nm) return null;
-  try {
-    const q = `
-      query FindByName($name: String!) {
-        characters(first: 1, where: { name: { eq: $name } }) {
-          nodes { id name career level renownRank }
-        }
+  const q = `
+    query FindByName($name: String!) {
+      characters(first: 1, where: { name: { eq: $name } }) {
+        nodes { id name career level renownRank }
       }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.characters?.nodes?.[0];
-    if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-  } catch {}
+    }
+  `;
+  const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
+  const node = data?.characters?.nodes?.[0];
+  if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
   return null;
 }
 
 // Resolve a guild by exact name, then by a partial contains match.
+// Null means both queries succeeded and found nobody. Throws on API errors.
 export async function resolveGuildByName(name: string, options?: { signal?: AbortSignal }): Promise<{ id: string | number; name: string; realm?: string } | null> {
   const nm = String(name).trim();
   if (!nm) return null;
   const asGuild = (node: any) => (node?.id ? { id: node.id, name: node.name || nm, realm: node.realm } : null);
-  try {
-    const q = `
-      query FindGuildByName($name: String!) {
-        guilds(first: 1, where: { name: { eq: $name } }) {
-          nodes { id name realm }
-        }
+  const exactQuery = `
+    query FindGuildByName($name: String!) {
+      guilds(first: 1, where: { name: { eq: $name } }) {
+        nodes { id name realm }
       }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const hit = asGuild(data?.guilds?.nodes?.[0]);
-    if (hit) return hit;
-  } catch {}
-  try {
-    const q = `
-      query FindGuildByNameContains($name: String!) {
-        guilds(first: 10, where: { name: { contains: $name } }) {
-          nodes { id name realm }
-        }
+    }
+  `;
+  const exact = await gql<any>(exactQuery, { name: nm }, { signal: options?.signal });
+  const hit = asGuild(exact?.guilds?.nodes?.[0]);
+  if (hit) return hit;
+  const containsQuery = `
+    query FindGuildByNameContains($name: String!) {
+      guilds(first: 10, where: { name: { contains: $name } }) {
+        nodes { id name realm }
       }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const nodes: any[] = data?.guilds?.nodes || [];
-    if (!nodes.length) return null;
-    const qName = nm.toLowerCase();
-    const exact = nodes.find((n) => String(n?.name || '').toLowerCase() === qName);
-    if (exact) return asGuild(exact);
-    const starts = nodes.filter((n) => String(n?.name || '').toLowerCase().startsWith(qName));
-    const pool = (starts.length ? starts : nodes).slice().sort((a, b) => String(a?.name || '').length - String(b?.name || '').length);
-    return asGuild(pool[0]);
-  } catch {}
-  return null;
+    }
+  `;
+  const data = await gql<any>(containsQuery, { name: nm }, { signal: options?.signal });
+  const nodes: any[] = data?.guilds?.nodes || [];
+  if (!nodes.length) return null;
+  const qName = nm.toLowerCase();
+  const exactNode = nodes.find((n) => String(n?.name || '').toLowerCase() === qName);
+  if (exactNode) return asGuild(exactNode);
+  const starts = nodes.filter((n) => String(n?.name || '').toLowerCase().startsWith(qName));
+  const pool = (starts.length ? starts : nodes).slice().sort((a, b) => String(a?.name || '').length - String(b?.name || '').length);
+  return asGuild(pool[0]);
 }
 
 // Fetch lifetime totals for a single character id
