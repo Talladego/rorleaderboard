@@ -1,3 +1,5 @@
+import { escapeHtml } from '../escapeHtml';
+
 let modal: HTMLElement | null;
 let modalTitle: HTMLElement | null;
 let modalBody: HTMLElement | null;
@@ -30,7 +32,7 @@ export function setModalBody(html: string) {
 }
 
 export function setModalLoading(text = 'Loading details…') {
-  setModalBody(`<div class="muted">${text}</div>`);
+  setModalBody(`<div class="muted">${escapeHtml(text)}</div>`);
 }
 
 export function closeModal() {

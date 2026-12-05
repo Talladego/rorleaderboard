@@ -31,18 +31,9 @@ npm run preview
 
 ## Deploy to Cloudflare Pages
 
-Two options:
+Production deploys via the Cloudflare Pages Git integration from `main`.
 
-1) Cloudflare Pages GitHub integration (Dashboard)
-- In the Cloudflare dashboard, create a Pages project and connect this repository at the `rorleaderboard` folder (monorepo support). Build command: `npm run build`. Output directory: `dist`.
-- Every push to your default branch will auto-deploy. The site serves from `/` (index.html). The legacy `/leaderboard.html` path will redirect to `/`.
+- In the Cloudflare dashboard, connect this repository. Build command: `npm run build`. Output directory: `dist`.
+- Every push to the default branch auto-deploys. The site serves from `/` (index.html). The legacy `/leaderboard.html` path redirects to `/`.
 
-2) GitHub Actions (preconfigured here)
-- A workflow is included at `.github/workflows/deploy-cloudflare-pages.yml` that builds and deploys to Pages.
-- Add the following repository secrets (Settings → Secrets and variables → Actions → New repository secret):
-	- `CLOUDFLARE_API_TOKEN` – Pages write token with “Cloudflare Pages” + “Edit Cloudflare Workers” permissions, or an API token with Pages:Edit.
-	- `CLOUDFLARE_ACCOUNT_ID` – Your Cloudflare account ID.
-	- `CLOUDFLARE_PROJECT_NAME` – The Pages project name (e.g., `rorleaderboard`).
-- Push to `main` (or `master`) to trigger the workflow.
-
-After the first deploy, your site should be available at `https://<project>.pages.dev/` (root). `https://<project>.pages.dev/leaderboard.html` will redirect to root.
+After the first deploy, the site is available at `https://<project>.pages.dev/` (root). `https://<project>.pages.dev/leaderboard.html` redirects to root.
