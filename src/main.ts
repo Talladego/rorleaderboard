@@ -626,59 +626,71 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
         <div id="g_killersCareersTable"><div class="muted">Loading Top Careers Killed by…</div></div>
       </div>
       <div style="margin-top:.5rem;">
-        <span id="g_scannedInfo" class="muted">Loading full period details…</span>
+        <span id="g_scannedInfo" class="muted">Loading guild details…</span>
       </div>
     `;
 
     setModalBody(header + grid);
 
-    // Fetch guild period K/D totals
-    try {
-      const GKD_QUERY = `
-        query GuildKd($gid: ID!, $from: DateTime!, $to: DateTime!) {
-          k: kills(first: 1, where: { killerGuildId: { eq: $gid }, time: { gte: $from, lt: $to } }) { totalCount }
-          d: kills(first: 1, where: { victimGuildId: { eq: $gid }, time: { gte: $from, lt: $to } }) { totalCount }
-        }
-      `;
-      const data = await gql<any>(GKD_QUERY, { gid: String(guildId), from: fromIso, to: toIso }, { signal: currentModalAbort?.signal });
-      if (modalSessionId !== currentModalSessionId) return; if (myGen !== __modalRenderGen) return;
-      const k = Number(data?.k?.totalCount ?? 0);
-      const d = Number(data?.d?.totalCount ?? 0);
+    const stale = () => modalSessionId !== currentModalSessionId || myGen !== __modalRenderGen;
+    const setKdCells = (k: number, d: number) => {
       const kd = d > 0 ? (k / d) : (k > 0 ? Number.POSITIVE_INFINITY : 0);
       const setTextClass = (id: string, text: string, isPos?: boolean|null) => { const el = document.getElementById(id); if (!el) return; el.textContent = text; el.classList.remove('pos','neg'); if (isPos != null) el.classList.add(isPos ? 'pos' : 'neg'); };
       setTextClass('g_periodKillsCell', String(k), true);
       setTextClass('g_periodDeathsCell', String(d), false);
       setTextClass('g_periodKdCell', kd === Number.POSITIVE_INFINITY ? '∞' : kd.toFixed(2), kd >= 1);
-    } catch {}
+    };
 
-    // Fetch guild top lists with progressive updates
-    try {
-      await fetchTopOpponentsForGuild(guildId, {
-        fromIso, toIso, signal: currentModalAbort?.signal,
-        onProgress: (res) => {
-          if (modalSessionId !== currentModalSessionId) return; if (myGen !== __modalRenderGen) return;
-          const mount = (id: string, html: string) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
-          const s = res.scanned; const done = !!(s && s.killsNodes >= s.killsTotal && s.deathsNodes >= s.deathsTotal);
-          mount('g_memberKillersTable', tableList('Top Killers', res.memberKillers as any, { kind: 'character', countLabel: 'Kills', showDiff: false, metric: 'kills', loading: !done }));
-          mount('g_guildsKilledTable', tableList('Top Guilds Killed', res.guildsKilled as any, { kind: 'guild', countLabel: 'Kills', showDiff: true, metric: 'kills', loading: !done }));
-          mount('g_careersKilledTable', tableList('Top Careers Killed', res.careersKilled as any, { kind: 'career', countLabel: 'Kills', showDiff: true, metric: 'kills', loading: !done }));
-          mount('g_memberDeathsTable', tableList('Top Deaths', res.memberDeaths as any, { kind: 'character', countLabel: 'Deaths', showDiff: false, metric: 'deaths', loading: !done }));
-          mount('g_killersGuildsTable', tableList('Top Guilds Killed by', res.killersGuilds as any, { kind: 'guild', countLabel: 'Deaths', showDiff: true, metric: 'deaths', loading: !done }));
-          mount('g_killersCareersTable', tableList('Top Careers Killed by', res.killersCareers as any, { kind: 'career', countLabel: 'Deaths', showDiff: true, metric: 'deaths', loading: !done }));
-          // Update summary from events if needed
-          const k2 = res.periodStats.kills || 0; const d2 = res.periodStats.deaths || 0; const kd2 = d2 > 0 ? (k2/d2) : (k2 > 0 ? Number.POSITIVE_INFINITY : 0);
-          const setTextClass2 = (id: string, text: string, isPos?: boolean|null) => { const el = document.getElementById(id); if (!el) return; el.textContent = text; el.classList.remove('pos','neg'); if (isPos != null) el.classList.add(isPos ? 'pos' : 'neg'); };
-          setTextClass2('g_periodKillsCell', String(k2), true);
-          setTextClass2('g_periodDeathsCell', String(d2), false);
-          setTextClass2('g_periodKdCell', kd2 === Number.POSITIVE_INFINITY ? '∞' : kd2.toFixed(2), kd2 >= 1);
-          const scannedEl = document.getElementById('g_scannedInfo');
-          if (scannedEl && res.scanned) {
-            const s = res.scanned; const extra = s.hitCap ? ' (capped)' : '';
-            scannedEl.innerHTML = `<span class="muted">Scanned guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths${extra}</span>`;
+    // Header totals and the first scan page run together. The scan renders each page as it arrives.
+    const kdTask = (async () => {
+      try {
+        const GKD_QUERY = `
+          query GuildKd($gid: ID!, $from: DateTime!, $to: DateTime!) {
+            k: kills(first: 1, where: { killerGuildId: { eq: $gid }, time: { gte: $from, lt: $to } }) { totalCount }
+            d: kills(first: 1, where: { victimGuildId: { eq: $gid }, time: { gte: $from, lt: $to } }) { totalCount }
           }
-        }
-      });
-    } catch { const scannedEl = document.getElementById('g_scannedInfo'); if (scannedEl) scannedEl.innerHTML = '<span class="muted">Failed to scan guild kill events.</span>'; }
+        `;
+        const data = await gql<any>(GKD_QUERY, { gid: String(guildId), from: fromIso, to: toIso }, { signal: currentModalAbort?.signal });
+        if (stale()) return;
+        setKdCells(Number(data?.k?.totalCount ?? 0), Number(data?.d?.totalCount ?? 0));
+      } catch {}
+    })();
+
+    const scanTask = (async () => {
+      try {
+        await fetchTopOpponentsForGuild(guildId, {
+          fromIso, toIso, signal: currentModalAbort?.signal,
+          onProgress: (res) => {
+            if (stale()) return;
+            const mount = (id: string, html: string) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+            const s = res.scanned;
+            const complete = !!(s && s.killsNodes >= s.killsTotal && s.deathsNodes >= s.deathsTotal);
+            const capped = !!s?.hitCap && !complete;
+            const loading = !complete && !capped;
+            mount('g_memberKillersTable', tableList('Top Killers', res.memberKillers as any, { kind: 'character', countLabel: 'Kills', showDiff: false, metric: 'kills', loading }));
+            mount('g_guildsKilledTable', tableList('Top Guilds Killed', res.guildsKilled as any, { kind: 'guild', countLabel: 'Kills', showDiff: true, metric: 'kills', loading }));
+            mount('g_careersKilledTable', tableList('Top Careers Killed', res.careersKilled as any, { kind: 'career', countLabel: 'Kills', showDiff: true, metric: 'kills', loading }));
+            mount('g_memberDeathsTable', tableList('Top Deaths', res.memberDeaths as any, { kind: 'character', countLabel: 'Deaths', showDiff: false, metric: 'deaths', loading }));
+            mount('g_killersGuildsTable', tableList('Top Guilds Killed by', res.killersGuilds as any, { kind: 'guild', countLabel: 'Deaths', showDiff: true, metric: 'deaths', loading }));
+            mount('g_killersCareersTable', tableList('Top Careers Killed by', res.killersCareers as any, { kind: 'career', countLabel: 'Deaths', showDiff: true, metric: 'deaths', loading }));
+            setKdCells(res.periodStats.kills || 0, res.periodStats.deaths || 0);
+            const scannedEl = document.getElementById('g_scannedInfo');
+            if (scannedEl && s) {
+              if (capped) {
+                const n = s.killsNodes + s.deathsNodes;
+                scannedEl.innerHTML = `<span class="muted">Top lists are based on the first ${n} events (${s.killsNodes} of ${s.killsTotal} kills, ${s.deathsNodes} of ${s.deathsTotal} deaths).</span>`;
+              } else if (complete) {
+                scannedEl.innerHTML = `<span class="muted">Scanned guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths.</span>`;
+              } else {
+                scannedEl.innerHTML = `<span class="muted">Scanning guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths…</span>`;
+              }
+            }
+          }
+        });
+      } catch { const scannedEl = document.getElementById('g_scannedInfo'); if (scannedEl && !stale()) scannedEl.innerHTML = '<span class="muted">Failed to scan guild kill events.</span>'; }
+    })();
+
+    await Promise.all([kdTask, scanTask]);
   }
 
   try { await renderModal(); } catch { setModalBody('<div class="muted">Failed to load details. Please try again.</div>'); }

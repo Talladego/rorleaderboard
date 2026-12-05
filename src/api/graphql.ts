@@ -4,6 +4,32 @@ function secToIso(sec: number): string {
   return new Date(sec * 1000).toISOString();
 }
 
+/** Page-size failures the API reports instead of a partial page. Step down `first` and retry. */
+function isOversizedPageError(e: unknown): boolean {
+  const msg = String((e as { message?: string })?.message || e).toLowerCase();
+  return msg.includes('maximum allowed items')
+    || msg.includes('maximum allowed field cost')
+    || msg.includes('field cost')
+    || msg.includes('first')
+    || msg.includes('page');
+}
+
+const KD_PAGE_SIZES = [50, 25, 10];
+/** Stop a guild score-sheet scan before a weekly #1 walks every kill page. */
+const GUILD_SCAN_MAX_PAGES = 8;
+const GUILD_SCAN_MAX_MS = 12_000;
+
+type GuildScanResult = {
+  victims: Opponent[]; killers: Opponent[];
+  guildsKilled: TopGuild[]; careersKilled: TopCareer[];
+  killersGuilds: TopGuild[]; killersCareers: TopCareer[];
+  memberKillers: Opponent[]; memberDeaths: Opponent[];
+  periodStats: { kills: number; deaths: number; kd: number };
+  scanned?: { killsNodes: number; killsTotal: number; deathsNodes: number; deathsTotal: number; hitCap?: boolean };
+};
+
+const guildScanCache = new Map<string, GuildScanResult>();
+
 type DeathParty = { id?: string | number; name?: string; career?: string };
 
 /** Credit the real killer on a death event; self-deathblows fall back to enemy attackers. */
@@ -175,12 +201,11 @@ export async function fetchCharacterInfo(
   }
 }
 
-// Try to resolve a character by exact name. Attempts multiple likely schema shapes to be robust.
+// Resolve a character by exact name.
 export async function resolveCharacterByName(name: string, options?: { signal?: AbortSignal }): Promise<{ id: string | number; name: string; career?: string; level?: number; renownRank?: number } | null> {
   const nm = String(name).trim();
   if (!nm) return null;
-  // Attempt 1: characters connection with where filter
-  const tryCharactersWhere = async () => {
+  try {
     const q = `
       query FindByName($name: String!) {
         characters(first: 1, where: { name: { eq: $name } }) {
@@ -191,45 +216,16 @@ export async function resolveCharacterByName(name: string, options?: { signal?: 
     const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
     const node = data?.characters?.nodes?.[0];
     if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-    return null;
-  };
-  // Attempt 2: characterByName field
-  const tryCharacterByName = async () => {
-    const q = `
-      query FindByName2($name: String!) {
-        characterByName(name: $name) { id name career level renownRank }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.characterByName;
-    if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-    return null;
-  };
-  // Attempt 3: characters connection without where, using query arg (fallback API shape)
-  const tryCharactersQuery = async () => {
-    const q = `
-      query FindByName3($name: String!) {
-        characters(first: 1, query: $name) { nodes { id name career level renownRank } }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.characters?.nodes?.[0];
-    if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-    return null;
-  };
-  // Try attempts in order; ignore schema errors and continue
-  try { const r = await tryCharactersWhere(); if (r) return r; } catch {}
-  try { const r = await tryCharacterByName(); if (r) return r; } catch {}
-  try { const r = await tryCharactersQuery(); if (r) return r; } catch {}
+  } catch {}
   return null;
 }
 
-// Try to resolve a guild by exact name. Attempts multiple likely schema shapes to be robust.
+// Resolve a guild by exact name, then by a partial contains match.
 export async function resolveGuildByName(name: string, options?: { signal?: AbortSignal }): Promise<{ id: string | number; name: string; realm?: string } | null> {
   const nm = String(name).trim();
   if (!nm) return null;
-  // Attempt 1: guilds connection with where filter
-  const tryGuildsWhere = async () => {
+  const asGuild = (node: any) => (node?.id ? { id: node.id, name: node.name || nm, realm: node.realm } : null);
+  try {
     const q = `
       query FindGuildByName($name: String!) {
         guilds(first: 1, where: { name: { eq: $name } }) {
@@ -238,37 +234,27 @@ export async function resolveGuildByName(name: string, options?: { signal?: Abor
       }
     `;
     const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.guilds?.nodes?.[0];
-    if (node?.id) return { id: node.id, name: node.name || nm, realm: node.realm };
-    return null;
-  };
-  // Attempt 2: guildByName field
-  const tryGuildByName = async () => {
+    const hit = asGuild(data?.guilds?.nodes?.[0]);
+    if (hit) return hit;
+  } catch {}
+  try {
     const q = `
-      query FindGuildByName2($name: String!) {
-        guildByName(name: $name) { id name realm }
+      query FindGuildByNameContains($name: String!) {
+        guilds(first: 10, where: { name: { contains: $name } }) {
+          nodes { id name realm }
+        }
       }
     `;
     const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.guildByName;
-    if (node?.id) return { id: node.id, name: node.name || nm, realm: node.realm };
-    return null;
-  };
-  // Attempt 3: guilds connection using query arg
-  const tryGuildsQuery = async () => {
-    const q = `
-      query FindGuildByName3($name: String!) {
-        guilds(first: 1, query: $name) { nodes { id name realm } }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.guilds?.nodes?.[0];
-    if (node?.id) return { id: node.id, name: node.name || nm, realm: node.realm };
-    return null;
-  };
-  try { const r = await tryGuildsWhere(); if (r) return r; } catch {}
-  try { const r = await tryGuildByName(); if (r) return r; } catch {}
-  try { const r = await tryGuildsQuery(); if (r) return r; } catch {}
+    const nodes: any[] = data?.guilds?.nodes || [];
+    if (!nodes.length) return null;
+    const qName = nm.toLowerCase();
+    const exact = nodes.find((n) => String(n?.name || '').toLowerCase() === qName);
+    if (exact) return asGuild(exact);
+    const starts = nodes.filter((n) => String(n?.name || '').toLowerCase().startsWith(qName));
+    const pool = (starts.length ? starts : nodes).slice().sort((a, b) => String(a?.name || '').length - String(b?.name || '').length);
+    return asGuild(pool[0]);
+  } catch {}
   return null;
 }
 
@@ -278,8 +264,8 @@ export async function fetchLifetimeTotalsFor(id: number | string, options?: { si
     query Lifetime($id: ID!){
       byKills: kills(first:1, where:{ killerCharacterId:{ eq:$id } }){ totalCount }
       byDeaths: kills(first:1, where:{ victimCharacterId:{ eq:$id } }){ totalCount }
-      wins: scenarios(first:1, characterId: $id, wins: true){ totalCount }
-      losses: scenarios(first:1, characterId: $id, wins: false){ totalCount }
+      wins: scenarios(first:1, where: { scoreboardEntries: { some: { characterId: { eq: $id }, isWinner: { eq: true } } } }){ totalCount }
+      losses: scenarios(first:1, where: { scoreboardEntries: { some: { characterId: { eq: $id }, isWinner: { eq: false } } } }){ totalCount }
     }
   `;
   const data = await gql<any>(query, { id: String(id) }, { signal: options?.signal });
@@ -351,8 +337,8 @@ export async function fetchTopOpponents(
   const spanMs = (opts.fromIso && opts.toIso) ? (new Date(opts.toIso).getTime() - new Date(opts.fromIso).getTime()) : 0;
   const dayMs = 24 * 3600 * 1000;
   const isLongPeriod = opts.fullScan ? true : (spanMs >= 8 * dayMs);
-  const pageCandidates = [100, 50, 25, 10];
-  let pageSize = 100;
+  const pageCandidates = KD_PAGE_SIZES;
+  let pageSize = 50;
   let killsRecent: any[] = [], deathsRecent: any[] = [];
   const seenKillIds = new Set<string>();
   const seenDeathIds = new Set<string>();
@@ -454,20 +440,22 @@ export async function fetchTopOpponents(
     const set = new Set<string>();
     if (fromSec == null || toSec == null) return set;
     const idStr = String(id);
+    const fromIso = secToIso(Math.floor(fromSec));
+    const toIso = secToIso(Math.floor(toSec!));
     const sizes = [100, 50, 25, 10];
     let after: string | undefined; let pages = 0; let selectedFirst = 25;
     // pick a working page size
     for (const f of sizes){
       try {
-        const q = `query TryFirst($id: ID!, $from: Long!, $to: Long!, $first: Int!){ scenarios(first:$first, characterId:$id, from:$from, to:$to){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
-        await gql<any>(q, { id: idStr, from: Math.floor(fromSec), to: Math.floor(toSec!), first: f }, { signal: opts.signal });
+        const q = `query TryFirst($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!){ scenarios(first:$first, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
+        await gql<any>(q, { id: idStr, from: fromIso, to: toIso, first: f }, { signal: opts.signal });
         selectedFirst = f; break;
       } catch(e:any){ const msg=String(e?.message||e).toLowerCase(); if(msg.includes('maximum allowed items')) continue; else throw e; }
     }
     while(pages < 50){
-      const q = `query Pick($id: ID!, $from: Long!, $to: Long!, $first: Int!, $after: String){ scenarios(first:$first, after:$after, characterId:$id, from:$from, to:$to){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
-      const resp = await gql<any>(q, { id: idStr, from: Math.floor(fromSec), to: Math.floor(toSec!), first: selectedFirst, after }, { signal: opts.signal });
-      const nodes: Array<{ id?: string; startTime?: number }> = resp?.scenarios?.nodes || [];
+      const q = `query Pick($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $after: String){ scenarios(first:$first, after:$after, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
+      const resp = await gql<any>(q, { id: idStr, from: fromIso, to: toIso, first: selectedFirst, after }, { signal: opts.signal });
+      const nodes: Array<{ id?: string; startTime?: string }> = resp?.scenarios?.nodes || [];
       for (const n of nodes){ const sid = String(n?.id||''); if(sid) set.add(sid); }
       const pi = resp?.scenarios?.pageInfo; if(!pi?.hasNextPage || !pi?.endCursor) break; after = pi.endCursor; pages++; scenarioPagesCounter = pages; emitProgress({ wins: scenarioWins, losses: scenarioLosses });
     }
@@ -576,7 +564,7 @@ export async function fetchTopOpponents(
           periodDeathsTotal = p1.deathsRecent.totalCount ?? deathsRecent.length;
           emitProgress();
           break;
-        } catch(e:any){ const msg=String(e?.message||e).toLowerCase(); if(msg.includes('maximum allowed items per page')||msg.includes('first')||msg.includes('page')){ firstErr=e; continue; } throw e; }
+        } catch(e:any){ if(isOversizedPageError(e)){ firstErr=e; continue; } throw e; }
       }
       if(!firstOk && firstErr) throw firstErr;
       if(isLongPeriod){
@@ -607,7 +595,7 @@ export async function fetchTopOpponents(
       const maxShardConcurrency = Math.min(4, shards.length);
       let shardIndex = 0;
       async function runShard(sh: { from: number; to: number }) {
-        let localPageSize = 100;
+        let localPageSize = 50;
         let localAfterK: string|undefined; let localAfterD: string|undefined;
         let localKillsTotal = 0, localDeathsTotal = 0;
         let localAddedK = 0, localAddedD = 0;
@@ -626,7 +614,7 @@ export async function fetchTopOpponents(
             periodDeathsTotal += localDeathsTotal;
             emitProgress();
             break;
-          } catch(e:any){ const msg=String(e?.message||e).toLowerCase(); if(msg.includes('maximum allowed items per page')||msg.includes('first')||msg.includes('page')){ firstErr=e; continue; } throw e; }
+          } catch(e:any){ if(isOversizedPageError(e)){ firstErr=e; continue; } throw e; }
         }
         if(!firstOk && firstErr) throw firstErr;
         const shardSpanMs = (sh.to - sh.from) * 1000;
@@ -749,6 +737,12 @@ export async function fetchTopOpponentsForGuild(
   scanned?: { killsNodes: number; killsTotal: number; deathsNodes: number; deathsTotal: number; hitCap?: boolean };
 }> {
   const maxList = opts.limit ?? 10;
+  const cacheKey = `${String(id)}|${opts.fromIso ?? ''}|${opts.toIso ?? ''}|${maxList}`;
+  const cached = guildScanCache.get(cacheKey);
+  if (cached) {
+    try { opts.onProgress?.(cached); } catch {}
+    return cached;
+  }
   const toSeconds = (iso?: string) => (iso ? Math.floor(new Date(iso).getTime() / 1000) : undefined);
   const fromSec = toSeconds(opts.fromIso);
   const toSec = toSeconds(opts.toIso);
@@ -776,8 +770,8 @@ export async function fetchTopOpponentsForGuild(
     };
   }
 
-  const pageCandidates = [100, 50, 25, 10];
-  let pageSize = 100;
+  const pageCandidates = KD_PAGE_SIZES;
+  let pageSize = 50;
   let killsRecent: any[] = [], deathsRecent: any[] = [];
   const seenKillIds = new Set<string>();
   const seenDeathIds = new Set<string>();
@@ -797,23 +791,59 @@ export async function fetchTopOpponentsForGuild(
       periodKillsTotal = p1.killsRecent.totalCount ?? killsRecent.length;
       periodDeathsTotal = p1.deathsRecent.totalCount ?? deathsRecent.length;
       break;
-    } catch(e:any){ const msg=String(e?.message||e).toLowerCase(); if(msg.includes('maximum allowed items per page')||msg.includes('first')||msg.includes('page')){ firstErr=e; continue; } throw e; }
+    } catch(e:any){ if(isOversizedPageError(e)){ firstErr=e; continue; } throw e; }
   }
   if(!firstOk && firstErr) throw firstErr;
 
+  const scanStarted = Date.now();
+  let pagesFetched = firstOk ? 1 : 0;
+  let stableRun = 0;
+  let prevSig = '';
+  let capped = false;
+  const listSig = (rows: Array<{ id?: string | number; career?: string; count: number }>) =>
+    rows.map((r) => `${r.id ?? r.career ?? ''}:${r.count}`).join(',');
+  const publish = (hitCap: boolean) => {
+    const partial = buildAggregates(killsRecent, deathsRecent);
+    const sig = [
+      listSig(partial.memberKillers), listSig(partial.memberDeaths),
+      listSig(partial.victims), listSig(partial.killers),
+      listSig(partial.guildsKilled), listSig(partial.killersGuilds),
+      listSig(partial.careersKilled), listSig(partial.killersCareers)
+    ].join('|');
+    if (prevSig && sig === prevSig) stableRun++; else stableRun = 0;
+    prevSig = sig;
+    try {
+      opts.onProgress?.({
+        ...partial,
+        scanned: {
+          killsNodes: killsRecent.length,
+          killsTotal: periodKillsTotal,
+          deathsNodes: deathsRecent.length,
+          deathsTotal: periodDeathsTotal,
+          hitCap
+        }
+      });
+    } catch {}
+  };
+  if (firstOk) publish(false);
+
   let hasNextK=!!afterK, hasNextD=!!afterD;
   while((hasNextK && killsRecent.length < periodKillsTotal) || (hasNextD && deathsRecent.length < periodDeathsTotal)){
+    const incomplete = killsRecent.length < periodKillsTotal || deathsRecent.length < periodDeathsTotal;
+    const stable = pagesFetched >= 3 && stableRun >= 2;
+    const overPages = pagesFetched >= GUILD_SCAN_MAX_PAGES;
+    const overTime = (Date.now() - scanStarted) >= GUILD_SCAN_MAX_MS;
+    if (incomplete && (stable || overPages || overTime)) {
+      capped = true;
+      publish(true);
+      break;
+    }
     const p = await fetchKDPage(pageSize, afterK, afterD);
     if(p.killsRecent.nodes.length){ for (const n of p.killsRecent.nodes){ const kid=String(n?.id ?? `${n?.time}|${n?.victim?.character?.id}|${n?.instance?.id}`); if(!seenKillIds.has(kid)){ seenKillIds.add(kid); killsRecent.push(n);} } }
     if(p.deathsRecent.nodes.length){ for (const n of p.deathsRecent.nodes){ const did=String(n?.id ?? `${n?.time}|${n?.deathblow?.id}|${n?.instance?.id}`); if(!seenDeathIds.has(did)){ seenDeathIds.add(did); deathsRecent.push(n);} } }
     afterK = p.killsRecent.pageInfo.endCursor; afterD = p.deathsRecent.pageInfo.endCursor; hasNextK = !!p.killsRecent.pageInfo.hasNextPage; hasNextD = !!p.deathsRecent.pageInfo.hasNextPage;
-    // Progressive emission
-    try {
-      if (opts.onProgress) {
-        const partial = buildAggregates(killsRecent, deathsRecent);
-        opts.onProgress({ ...partial, scanned: { killsNodes: killsRecent.length, killsTotal: periodKillsTotal, deathsNodes: deathsRecent.length, deathsTotal: periodDeathsTotal, hitCap: !(hasNextK||hasNextD) } });
-      }
-    } catch {}
+    pagesFetched++;
+    publish(false);
   }
 
   function buildAggregates(killsArr: any[], deathsArr: any[]) {
@@ -881,7 +911,9 @@ export async function fetchTopOpponentsForGuild(
     return { victims, killers, guildsKilled, careersKilled, killersGuilds, killersCareers, memberKillers, memberDeaths, periodStats: { kills: periodKillsTotal, deaths: periodDeathsTotal, kd: periodDeathsTotal>0 ? periodKillsTotal/periodDeathsTotal : periodKillsTotal } };
   }
   const finalAgg = buildAggregates(killsRecent, deathsRecent);
-  return { ...finalAgg, scanned: { killsNodes: killsRecent.length, killsTotal: periodKillsTotal, deathsNodes: deathsRecent.length, deathsTotal: periodDeathsTotal } };
+  const result: GuildScanResult = { ...finalAgg, scanned: { killsNodes: killsRecent.length, killsTotal: periodKillsTotal, deathsNodes: deathsRecent.length, deathsTotal: periodDeathsTotal, hitCap: capped } };
+  if (firstOk && !opts.signal?.aborted) guildScanCache.set(cacheKey, result);
+  return result;
 }
 
 // Lightweight totals-only fetch for a character within a [from,to] seconds window.

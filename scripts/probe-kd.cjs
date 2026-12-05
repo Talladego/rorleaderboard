@@ -28,12 +28,14 @@ if (!charArg || !fromArg || !toArg) {
   console.error('Usage: node scripts/probe-kd.cjs <characterId> <fromISO> <toISO> [pageSize]');
   process.exit(1);
 }
-const characterId = Number(charArg);
+const characterId = String(charArg);
 const fromSec = toSeconds(fromArg.endsWith('Z') ? fromArg : fromArg + 'T00:00:00Z');
 const toSec = toSeconds(toArg.endsWith('Z') ? toArg : toArg + 'T23:59:59Z');
+const fromIso = new Date(fromSec * 1000).toISOString();
+const toIso = new Date(toSec * 1000).toISOString();
 
 const KD_QUERY = `
-  query KD($id: UnsignedInt!, $from: Int!, $to: Int!, $first: Int!, $afterK: String, $afterD: String) {
+  query KD($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $afterK: String, $afterD: String) {
     killsRecent: kills(first: $first, after: $afterK, where: { time: { gte: $from, lte: $to }, killerCharacterId: { eq: $id } }) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -48,7 +50,7 @@ const KD_QUERY = `
 `;
 
 async function fetchKD(first, afterK, afterD) {
-  const data = await gql(KD_QUERY, { id: characterId, from: fromSec, to: toSec, first, afterK, afterD });
+  const data = await gql(KD_QUERY, { id: characterId, from: fromIso, to: toIso, first, afterK, afterD });
   return {
     kills: data?.killsRecent || { nodes: [], pageInfo: { hasNextPage: false }, totalCount: 0 },
     deaths: data?.deathsRecent || { nodes: [], pageInfo: { hasNextPage: false }, totalCount: 0 },

@@ -16,15 +16,15 @@ export type ProbeStats = {
 type ScenarioNode = {
   id: string;
   winner?: number | string | null;
-  startTime?: number;
-  endTime?: number;
+  startTime?: string;
+  endTime?: string;
   points?: Array<number | string> | null;
   scoreboardEntries?: Array<{ team?: number | string | null; character?: { id?: string | number } | null }> | null;
 };
 
 const SCEN_PAGE = `
-  query ScenProbe($id: ID!, $from: Long!, $to: Long!, $first: Int!, $after: String){
-    scenarios(first:$first, after:$after, characterId:$id, from:$from, to:$to){
+  query ScenProbe($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $after: String){
+    scenarios(first:$first, after:$after, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){
       pageInfo { hasNextPage endCursor }
       nodes {
         id
@@ -38,7 +38,7 @@ const SCEN_PAGE = `
   }
 `;
 
-function toMs(iso: string) { return new Date(iso).getTime(); }
+function toIso(iso: string) { return new Date(iso).toISOString(); }
 
 export async function probeCharacterScenarios(
   characterId: number | string,
@@ -49,8 +49,8 @@ export async function probeCharacterScenarios(
   const results: ProbeStats[] = [];
   for (const r of ranges) {
     const label = r.label || `${r.fromIso} → ${r.toIso}`;
-    const from = toMs(r.fromIso);
-    const to = toMs(r.toIso);
+    const from = toIso(r.fromIso);
+    const to = toIso(r.toIso);
     let after: string | undefined;
     let pages = 0;
     const first = 100;
