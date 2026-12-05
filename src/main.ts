@@ -1,6 +1,7 @@
 import { gql, WEEKLY_QUERY, MONTHLY_QUERY, WEEKLY_GUILD_QUERY, MONTHLY_GUILD_QUERY, fetchCharacterInfo, resolveCharacterByName, resolveGuildByName, WEEKLY_QUERY_NO_GUILD, MONTHLY_QUERY_NO_GUILD } from './api/graphql';
 import { renderRows, updateSortHeaderState } from './ui/table';
 import { Row, SortDir, SortField, sortRows, getPeriodBounds, careerLabel, LifetimeStats } from './logic';
+import { careerIconHtml, escapeHtml, gearPlannerHref, scoreSheetNameMarkup } from './escapeHtml';
 import { initModal, openModal, setModalBody, setModalLoading, onModalClose } from './ui/modal';
 import { fetchLifetimeTotalsFor, fetchTopOpponents, fetchLifetimeSoloKills, fetchTopOpponentsForGuild } from './api/graphql';
 import { probeDefault_2495885, probeCharacterScenarios } from './api/scenarioProbe';
@@ -45,20 +46,6 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
   openModal('', '');
   setModalLoading();
 
-  function careerKey(career?: string) {
-    if (!career) return '';
-    const raw = String(career).toLowerCase();
-    const exceptions: Record<string, string> = { 'iron_breaker': 'ironbreaker' };
-    return exceptions[raw] ?? raw.replace(/_/g, '-');
-  }
-  function careerIconEl(career?: string) {
-    if (!career) return '';
-    const key = careerKey(career);
-    const label = careerLabel(career);
-    const remote = `https://killboard.returnofreckoning.com/images/icons/${key}.png`;
-    const local = `/icons/careers/${key}.png`;
-    return `<img class="career-icon" src="${remote}" alt="${label}" title="${label}" onerror="this.onerror=null;this.src='${local}';" />`;
-  }
   function realmIconEl(realm?: string) {
     const r = String(realm||'').toUpperCase();
     if (r === 'ORDER') return `<img class="career-icon" src="https://killboard.returnofreckoning.com/images/icons/scenario/order.png" alt="Order" title="Order" />`;
@@ -77,17 +64,19 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
     if (typeof guildName === 'string' && guildName) guildNameForHeader = guildName;
     if (typeof guildRealm === 'string' && guildRealm) guildRealmForHeader = guildRealm;
     if (typeof guildId === 'number' && Number.isFinite(guildId)) guildIdForHeader = guildId;
-    const icon = careerIconEl(career);
+    const icon = careerIconHtml(career, { title: true });
     const gname = guildNameForHeader;
     const realmIcon = gname ? realmIconEl(guildRealmForHeader) : '';
+    const safeGuild = gname ? escapeHtml(gname) : '';
     const clickableGuild = (gname && guildIdForHeader != null)
-      ? `<a href="#" class="open-guild-sheet guild-name char-name" data-guild-id="${guildIdForHeader}" data-guild-name="${gname}"${guildRealmForHeader ? ` data-guild-realm="${guildRealmForHeader}"` : ''}>${gname}</a>`
-      : (gname ? `<span class="guild-name char-name">${gname}</span>` : '');
-    const nameWithGuild = gname ? `<strong>${name}</strong> (${realmIcon}${clickableGuild})` : `<strong>${name}</strong>`;
-    const gearHref = `https://rorplanner.pages.dev/?loadCharacterA=${encodeURIComponent(String(name||''))}`;
+      ? `<a href="#" class="open-guild-sheet guild-name char-name" data-guild-id="${escapeHtml(guildIdForHeader)}" data-guild-name="${safeGuild}"${guildRealmForHeader ? ` data-guild-realm="${escapeHtml(guildRealmForHeader)}"` : ''}>${safeGuild}</a>`
+      : (gname ? `<span class="guild-name char-name">${safeGuild}</span>` : '');
+    const safeName = scoreSheetNameMarkup(name);
+    const nameWithGuild = gname ? `${safeName} (${realmIcon}${clickableGuild})` : safeName;
+    const gearHref = gearPlannerHref(name);
     el.innerHTML = `
-      <div class="char-line1">${icon} ${nameWithGuild} <a class="gear-link" href="${gearHref}" target="_blank" rel="noopener noreferrer" title="Open gear loadout in RoR Planner" aria-label="Open gear loadout in RoR Planner">⚙</a> <span id="charBadgesSlot" style="display:inline-flex;gap:8px;vertical-align:middle;margin-left:.4rem;">${existingBadges}</span></div>
-      <div class="char-line2 muted">Level ${level ?? '—'}, RR ${rr ?? '—'}</div>
+      <div class="char-line1">${icon} ${nameWithGuild} <a class="gear-link" href="${escapeHtml(gearHref)}" target="_blank" rel="noopener noreferrer" title="Open gear loadout in RoR Planner" aria-label="Open gear loadout in RoR Planner">⚙</a> <span id="charBadgesSlot" style="display:inline-flex;gap:8px;vertical-align:middle;margin-left:.4rem;">${existingBadges}</span></div>
+      <div class="char-line2 muted">Level ${escapeHtml(level ?? '—')}, RR ${escapeHtml(rr ?? '—')}</div>
     `;
   }
 
@@ -114,13 +103,13 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
   const level = row?.character?.level;
   const rr = row?.character?.renownRank;
   // career label no longer shown in header
-  const charIcon = careerIconEl(baseCareer);
+  const charIcon = careerIconHtml(baseCareer, { title: true });
 
     const header = `
       <div style="margin-bottom:.35rem;">
         <div class="char-summary">
-          <div class="char-line1">${charIcon} <strong>${name}</strong></div>
-          <div class="char-line2 muted">Level ${level ?? '—'}, RR ${rr ?? '—'}</div>
+          <div class="char-line1">${charIcon} ${scoreSheetNameMarkup(name)}</div>
+          <div class="char-line2 muted">Level ${escapeHtml(level ?? '—')}, RR ${escapeHtml(rr ?? '—')}</div>
         </div>
   <div id="qualifyNote" class="muted" style="text-align:center; margin:.2rem 0 .35rem; display:none; color:#ef4444;">Not on leaderboard for this period</div>
         <table class="vlined summary-table">
@@ -162,7 +151,7 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
       arr: Array<{ id?: number|string; name?: string; career?: string; realm?: string; count: number; diff?: number }>,
       opts?: { kind?: 'character'|'guild'|'career'; countLabel?: string; showDiff?: boolean; metric?: 'kills'|'deaths'; loading?: boolean }
     ) => {
-  if (!arr || arr.length === 0) return `<div class="muted">${title}: No data for this period.</div>`;
+  if (!arr || arr.length === 0) return `<div class="muted">${escapeHtml(title)}: No data for this period.</div>`;
       const kind = opts?.kind || 'character';
       const countLabel = opts?.countLabel || 'Count';
       const showDiff = !!opts?.showDiff;
@@ -177,21 +166,21 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
       };
       const rowsHtml = arr.slice(0, 10).map((x) => {
         if (kind === 'career') {
-          const label = careerLabel(String(x.career || ''));
+          const label = escapeHtml(careerLabel(String(x.career || '')));
           const diffVal = typeof x.diff === 'number' ? x.diff : 0; const diffClass = diffVal > 0 ? 'pos' : (diffVal < 0 ? 'neg' : '');
-          return `<tr><td><span class="char-cell">${careerIconEl(x.career)} <span>${label}</span></span></td><td class="num ${countClass}">${x.count}</td>${showDiff ? `<td class="num ${diffClass}">${signed(x.diff)}</td>` : ''}</tr>`;
+          return `<tr><td><span class="char-cell">${careerIconHtml(x.career, { title: true })} <span>${label}</span></span></td><td class="num ${countClass}">${escapeHtml(x.count)}</td>${showDiff ? `<td class="num ${diffClass}">${escapeHtml(signed(x.diff))}</td>` : ''}</tr>`;
         } else if (kind === 'guild') {
-          const label = String(x.name || 'Unknown Guild');
+          const label = escapeHtml(String(x.name || 'Unknown Guild'));
           const diffVal = typeof x.diff === 'number' ? x.diff : 0; const diffClass = diffVal > 0 ? 'pos' : (diffVal < 0 ? 'neg' : '');
           const clickableGuild = x.id != null
-            ? `<a href="#" class="open-guild-sheet guild-name char-name" data-guild-id="${x.id}" data-guild-name="${label}"${x.realm ? ` data-guild-realm="${x.realm}"` : ''}>${label}</a>`
-            : `<span class="guild-name char-name"${x.realm ? ` data-guild-realm="${x.realm}"` : ''}>${label}</span>`;
-          return `<tr><td><span class="char-cell">${realmIconEl(x.realm)} ${clickableGuild}</span></td><td class="num ${countClass}">${x.count}</td>${showDiff ? `<td class="num ${diffClass}">${signed(x.diff)}</td>` : ''}</tr>`;
+            ? `<a href="#" class="open-guild-sheet guild-name char-name" data-guild-id="${escapeHtml(x.id)}" data-guild-name="${label}"${x.realm ? ` data-guild-realm="${escapeHtml(x.realm)}"` : ''}>${label}</a>`
+            : `<span class="guild-name char-name"${x.realm ? ` data-guild-realm="${escapeHtml(x.realm)}"` : ''}>${label}</span>`;
+          return `<tr><td><span class="char-cell">${realmIconEl(x.realm)} ${clickableGuild}</span></td><td class="num ${countClass}">${escapeHtml(x.count)}</td>${showDiff ? `<td class="num ${diffClass}">${escapeHtml(signed(x.diff))}</td>` : ''}</tr>`;
         } else {
-          const label = String(x.name || 'Unknown');
+          const label = escapeHtml(String(x.name || 'Unknown'));
           const diffVal = typeof x.diff === 'number' ? x.diff : 0; const diffClass = diffVal > 0 ? 'pos' : (diffVal < 0 ? 'neg' : '');
-          const clickable = x.id != null ? `<a href="#" class="open-score-sheet char-name" data-char-id="${x.id}" data-char-name="${label}"${x.career ? ` data-career="${String(x.career)}"` : ''}>${label}</a>` : `<span class="char-name">${label}</span>`;
-          return `<tr><td><span class="char-cell">${careerIconEl(x.career)} ${clickable}</span></td><td class="num ${countClass}">${x.count}</td>${showDiff ? `<td class="num ${diffClass}">${signed(x.diff)}</td>` : ''}</tr>`;
+          const clickable = x.id != null ? `<a href="#" class="open-score-sheet char-name" data-char-id="${escapeHtml(x.id)}" data-char-name="${label}"${x.career ? ` data-career="${escapeHtml(String(x.career))}"` : ''}>${label}</a>` : `<span class="char-name">${label}</span>`;
+          return `<tr><td><span class="char-cell">${careerIconHtml(x.career, { title: true })} ${clickable}</span></td><td class="num ${countClass}">${escapeHtml(x.count)}</td>${showDiff ? `<td class="num ${diffClass}">${escapeHtml(signed(x.diff))}</td>` : ''}</tr>`;
         }
       }).join('');
       const colgroup = showDiff
@@ -201,7 +190,7 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
         <div style="margin-top:.5rem;">
           <table class="list-table">
             ${colgroup}
-            <thead><tr><th>${title}${opts?.loading ? ' <span class="spinner" title="Loading…"></span>' : ''}</th><th class="num">${countLabel}</th>${showDiff ? '<th class="num">+/−</th>' : ''}</tr></thead>
+            <thead><tr><th>${escapeHtml(title)}${opts?.loading ? ' <span class="spinner" title="Loading…"></span>' : ''}</th><th class="num">${escapeHtml(countLabel)}</th>${showDiff ? '<th class="num">+/−</th>' : ''}</tr></thead>
             <tbody>
               ${rowsHtml}
             </tbody>
@@ -228,10 +217,10 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
     if (modalTitleEl) {
   const sheetKindLabel = (currentPeriod === 'weekly') ? 'Weekly Score Sheet' : 'Monthly Score Sheet';
       modalTitleEl.innerHTML = `
-        <div id="sheetLabel_m" class="sheet-label" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:.9rem;opacity:.9;">${sheetKindLabel}</div>
+        <div id="sheetLabel_m" class="sheet-label" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:.9rem;opacity:.9;">${escapeHtml(sheetKindLabel)}</div>
         <div class="period-selector" id="modalPeriodSelector" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-height:32px;">
           <button id="periodPrevBtn_m" class="nav-arrow" title="Previous">◀</button>
-          <div id="modalPeriodTitle_m" class="period-title">${periodText}</div>
+          <div id="modalPeriodTitle_m" class="period-title">${escapeHtml(periodText)}</div>
           <button id="periodNextBtn_m" class="nav-arrow" title="Next">▶</button>
           <button id="periodCurrentBtn_m" class="nav-arrow" title="Jump to current">⏭</button>
         </div>
@@ -456,7 +445,7 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
           mount('killersGuildsTable', tableList('Top Guilds Killed by', killersGuilds, { kind: 'guild', countLabel: 'Deaths', metric: 'deaths', showDiff: true, loading: !done }));
           mount('killersCareersTable', tableList('Top Careers Killed by', killersCareers as any, { kind: 'career', countLabel: 'Deaths', metric: 'deaths', showDiff: true, loading: !done }));
           const scannedEl = document.getElementById('scannedInfo');
-          if (scannedEl && s) { const extra = s.hitCap ? ' (capped)' : ''; const label = fullScan ? ' (deep scan)' : ''; const nowTs = (typeof performance !== 'undefined' ? performance.now() : Date.now()); const elapsedSec = Math.max(0, (nowTs - startedAt) / 1000); const text = `Scanned kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths${label}${extra} — ${elapsedSec.toFixed(1)}s elapsed.`; scannedEl.innerHTML = `<div class="muted" style="margin-top:.25rem;">${text}</div>`; }
+          if (scannedEl && s) { const extra = s.hitCap ? ' (capped)' : ''; const label = fullScan ? ' (deep scan)' : ''; const nowTs = (typeof performance !== 'undefined' ? performance.now() : Date.now()); const elapsedSec = Math.max(0, (nowTs - startedAt) / 1000); const text = `Scanned kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths${label}${extra} — ${elapsedSec.toFixed(1)}s elapsed.`; scannedEl.innerHTML = `<div class="muted" style="margin-top:.25rem;">${escapeHtml(text)}</div>`; }
         }
       }).then(() => {});
   } catch { const scannedEl = document.getElementById('scannedInfo'); if (scannedEl) scannedEl.innerHTML = `<div class="muted">Failed to load details for this period.</div>`; }
@@ -486,21 +475,6 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
     if (r === 'DESTRUCTION') return `<img class="career-icon" src="https://killboard.returnofreckoning.com/images/icons/scenario/destruction.png" alt="Destruction" title="Destruction" />`;
     return '';
   };
-  const careerKey = (career?: string) => {
-    if (!career) return '';
-    const raw = String(career).toLowerCase();
-    const exceptions: Record<string, string> = { 'iron_breaker': 'ironbreaker' };
-    return exceptions[raw] ?? raw.replace(/_/g, '-');
-  };
-  const careerIconEl = (career?: string) => {
-    if (!career) return '';
-    const key = careerKey(career);
-    const label = careerLabel(career);
-    const remote = `https://killboard.returnofreckoning.com/images/icons/${key}.png`;
-    const local = `/icons/careers/${key}.png`;
-    return `<img class="career-icon" src="${remote}" alt="${label}" title="${label}" onerror="this.onerror=null;this.src='${local}';" />`;
-  };
-
   let __modalRenderGen = 0;
   async function renderModal() {
     const myGen = ++__modalRenderGen;
@@ -514,7 +488,7 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
     const header = `
       <div style="margin-bottom:.35rem;">
         <div class="char-summary">
-          <div class="char-line1">${realmIconEl(effectiveRealm)} <strong>${name}</strong></div>
+          <div class="char-line1">${realmIconEl(effectiveRealm)} ${scoreSheetNameMarkup(name)}</div>
         </div>
         <table class="vlined summary-table">
           <colgroup>
@@ -540,10 +514,10 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
     if (modalTitleEl) {
       const sheetKindLabel = (currentPeriod === 'weekly') ? 'Weekly Guild Score Sheet' : 'Monthly Guild Score Sheet';
       modalTitleEl.innerHTML = `
-        <div id="sheetLabel_m" class="sheet-label" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:.9rem;opacity:.9;">${sheetKindLabel}</div>
+        <div id="sheetLabel_m" class="sheet-label" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:.9rem;opacity:.9;">${escapeHtml(sheetKindLabel)}</div>
         <div class="period-selector" id="modalPeriodSelector" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-height:32px;">
           <button id="periodPrevBtn_m" class="nav-arrow" title="Previous">◀</button>
-          <div id="modalPeriodTitle_m" class="period-title">${periodText}</div>
+          <div id="modalPeriodTitle_m" class="period-title">${escapeHtml(periodText)}</div>
           <button id="periodNextBtn_m" class="nav-arrow" title="Next">▶</button>
           <button id="periodCurrentBtn_m" class="nav-arrow" title="Jump to current">⏭</button>
         </div>
@@ -568,7 +542,7 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
       arr: Array<{ id?: number|string; name?: string; career?: string; realm?: string; count: number; diff?: number }>,
       opts?: { kind?: 'character'|'guild'|'career'; countLabel?: string; showDiff?: boolean; metric?: 'kills'|'deaths'; loading?: boolean }
     ) => {
-      if (!arr || arr.length === 0) return `<div class="muted">${title}: No data for this period.</div>`;
+      if (!arr || arr.length === 0) return `<div class="muted">${escapeHtml(title)}: No data for this period.</div>`;
       const kind = opts?.kind || 'character';
       const countLabel = opts?.countLabel || 'Count';
       const showDiff = !!opts?.showDiff;
@@ -583,21 +557,21 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
       };
       const rowsHtml = arr.slice(0, 10).map((x) => {
         if (kind === 'career') {
-          const label = careerLabel(String(x.career || ''));
+          const label = escapeHtml(careerLabel(String(x.career || '')));
           const diffVal = typeof x.diff === 'number' ? x.diff : 0; const diffClass = diffVal > 0 ? 'pos' : (diffVal < 0 ? 'neg' : '');
-          return `<tr><td><span class="char-cell">${careerIconEl(x.career)} <span>${label}</span></span></td><td class="num ${countClass}">${x.count}</td>${showDiff ? `<td class="num ${diffClass}">${signed(x.diff)}</td>` : ''}</tr>`;
+          return `<tr><td><span class="char-cell">${careerIconHtml(x.career, { title: true })} <span>${label}</span></span></td><td class="num ${countClass}">${escapeHtml(x.count)}</td>${showDiff ? `<td class="num ${diffClass}">${escapeHtml(signed(x.diff))}</td>` : ''}</tr>`;
         } else if (kind === 'guild') {
-          const label = String(x.name || 'Unknown Guild');
+          const label = escapeHtml(String(x.name || 'Unknown Guild'));
           const diffVal = typeof x.diff === 'number' ? x.diff : 0; const diffClass = diffVal > 0 ? 'pos' : (diffVal < 0 ? 'neg' : '');
           const clickableGuild = x.id != null
-            ? `<a href="#" class="open-guild-sheet guild-name char-name" data-guild-id="${x.id}" data-guild-name="${label}"${x.realm ? ` data-guild-realm="${x.realm}"` : ''}>${label}</a>`
-            : `<span class="guild-name char-name"${x.realm ? ` data-guild-realm="${x.realm}"` : ''}>${label}</span>`;
-          return `<tr><td><span class="char-cell">${realmIconEl(x.realm)} ${clickableGuild}</span></td><td class="num ${countClass}">${x.count}</td>${showDiff ? `<td class="num ${diffClass}">${signed(x.diff)}</td>` : ''}</tr>`;
+            ? `<a href="#" class="open-guild-sheet guild-name char-name" data-guild-id="${escapeHtml(x.id)}" data-guild-name="${label}"${x.realm ? ` data-guild-realm="${escapeHtml(x.realm)}"` : ''}>${label}</a>`
+            : `<span class="guild-name char-name"${x.realm ? ` data-guild-realm="${escapeHtml(x.realm)}"` : ''}>${label}</span>`;
+          return `<tr><td><span class="char-cell">${realmIconEl(x.realm)} ${clickableGuild}</span></td><td class="num ${countClass}">${escapeHtml(x.count)}</td>${showDiff ? `<td class="num ${diffClass}">${escapeHtml(signed(x.diff))}</td>` : ''}</tr>`;
         } else {
-          const label = String(x.name || 'Unknown');
+          const label = escapeHtml(String(x.name || 'Unknown'));
           const diffVal = typeof x.diff === 'number' ? x.diff : 0; const diffClass = diffVal > 0 ? 'pos' : (diffVal < 0 ? 'neg' : '');
-          const clickable = x.id != null ? `<a href="#" class="open-score-sheet char-name" data-char-id="${x.id}" data-char-name="${label}"${x.career ? ` data-career="${String(x.career)}"` : ''}>${label}</a>` : `<span class="char-name">${label}</span>`;
-          return `<tr><td><span class="char-cell">${careerIconEl(x.career)} ${clickable}</span></td><td class="num ${countClass}">${x.count}</td>${showDiff ? `<td class="num ${diffClass}">${signed(x.diff)}</td>` : ''}</tr>`;
+          const clickable = x.id != null ? `<a href="#" class="open-score-sheet char-name" data-char-id="${escapeHtml(x.id)}" data-char-name="${label}"${x.career ? ` data-career="${escapeHtml(String(x.career))}"` : ''}>${label}</a>` : `<span class="char-name">${label}</span>`;
+          return `<tr><td><span class="char-cell">${careerIconHtml(x.career, { title: true })} ${clickable}</span></td><td class="num ${countClass}">${escapeHtml(x.count)}</td>${showDiff ? `<td class="num ${diffClass}">${escapeHtml(signed(x.diff))}</td>` : ''}</tr>`;
         }
       }).join('');
       const colgroup = showDiff
@@ -607,7 +581,7 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
         <div style="margin-top:.5rem;">
           <table class="list-table">
             ${colgroup}
-            <thead><tr><th>${title}${opts?.loading ? ' <span class="spinner" title="Loading…"></span>' : ''}</th><th class="num">${countLabel}</th>${showDiff ? '<th class="num">+/−</th>' : ''}</tr></thead>
+            <thead><tr><th>${escapeHtml(title)}${opts?.loading ? ' <span class="spinner" title="Loading…"></span>' : ''}</th><th class="num">${escapeHtml(countLabel)}</th>${showDiff ? '<th class="num">+/−</th>' : ''}</tr></thead>
             <tbody>
               ${rowsHtml}
             </tbody>
@@ -678,11 +652,11 @@ async function openGuildScoreSheet(guildId: number, name: string, realmHint?: st
             if (scannedEl && s) {
               if (capped) {
                 const n = s.killsNodes + s.deathsNodes;
-                scannedEl.innerHTML = `<span class="muted">Top lists are based on the first ${n} events (${s.killsNodes} of ${s.killsTotal} kills, ${s.deathsNodes} of ${s.deathsTotal} deaths).</span>`;
+                scannedEl.innerHTML = `<span class="muted">${escapeHtml(`Top lists are based on the first ${n} events (${s.killsNodes} of ${s.killsTotal} kills, ${s.deathsNodes} of ${s.deathsTotal} deaths).`)}</span>`;
               } else if (complete) {
-                scannedEl.innerHTML = `<span class="muted">Scanned guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths.</span>`;
+                scannedEl.innerHTML = `<span class="muted">${escapeHtml(`Scanned guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths.`)}</span>`;
               } else {
-                scannedEl.innerHTML = `<span class="muted">Scanning guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths…</span>`;
+                scannedEl.innerHTML = `<span class="muted">${escapeHtml(`Scanning guild kill events: ${s.killsNodes}/${s.killsTotal} kills, ${s.deathsNodes}/${s.deathsTotal} deaths…`)}</span>`;
               }
             }
           }
@@ -850,7 +824,7 @@ function updateNameHeaderLabel() {
   const th = document.querySelector('thead tr:nth-child(2) th.sortable[data-field="name"]') as HTMLElement | null;
   if (!th) return;
   const label = currentBoard === 'guilds' ? 'Guild' : 'Character';
-  th.innerHTML = `${label} <svg class="sort-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 2 L2 7 H8 Z"/></svg>`;
+  th.innerHTML = `${escapeHtml(label)} <svg class="sort-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 2 L2 7 H8 Z"/></svg>`;
 }
 
 function updateFooterPlaceholder() {

@@ -1,13 +1,6 @@
-import { careerLabel, kdOf, Row, LifetimeStats, SortDir, SortField } from '../logic';
-
-function careerIconKey(career?: string) {
-  if (!career) return '';
-  const raw = String(career).toLowerCase();
-  const exceptions: Record<string, string> = {
-    'iron_breaker': 'ironbreaker'
-  };
-  return exceptions[raw] ?? raw.replace(/_/g, '-');
-}
+import { kdOf } from '../logic';
+import type { Row, LifetimeStats, SortDir, SortField } from '../logic';
+import { careerIconHtml, escapeHtml } from '../escapeHtml';
 
 function realmIcon(realm?: string) {
   const r = String(realm || '').toUpperCase();
@@ -86,24 +79,28 @@ export function renderRows(rows: Row[], tbody: HTMLElement, opts?: { clickableNa
 
     const iconHtml = (opts?.mode === 'guilds')
       ? realmIcon(r.character?.realm)
-      : (r.character?.career ? `<img class="career-icon" loading="lazy" src="https://killboard.returnofreckoning.com/images/icons/${careerIconKey(r.character.career)}.png" alt="${careerLabel(r.character.career)}" onerror="this.onerror=null;this.src='/icons/careers/${careerIconKey(r.character.career)}.png';" />` : '');
+      : careerIconHtml(r.character?.career, { lazy: true });
     const origName = r.character?.name || 'Unknown';
-    const dispName = origName;
+    const dispName = escapeHtml(origName);
     const guild = (r.character as any)?.guildMembership?.guild ?? (r.character as any)?.guild;
+    const guildName = guild?.name ?? 'Guild';
     const guildCell = (opts?.mode !== 'guilds' && guild && (guild.name || guild.id))
-      ? `<span class="char-cell">${realmIcon(guild.realm)}<a href="#" class="open-guild-from-row guild-name" data-guild-id="${guild.id ?? ''}" data-guild-name="${guild.name ?? 'Guild'}"${guild.realm ? ` data-guild-realm="${guild.realm}"` : ''}>${guild.name ?? 'Guild'}</a></span>`
+      ? `<span class="char-cell">${realmIcon(guild.realm)}<a href="#" class="open-guild-from-row guild-name" data-guild-id="${escapeHtml(guild.id ?? '')}" data-guild-name="${escapeHtml(guildName)}"${guild.realm ? ` data-guild-realm="${escapeHtml(guild.realm)}"` : ''}>${escapeHtml(guildName)}</a></span>`
       : '';
-    const levelPart = r.character?.level != null ? `Lvl <span class="num-val">${r.character.level}</span>` : '';
-    const rrPart = r.character?.renownRank != null ? `RR <span class="num-val">${r.character.renownRank}</span>` : '';
+    const levelPart = r.character?.level != null ? `Lvl <span class="num-val">${escapeHtml(r.character.level)}</span>` : '';
+    const rrPart = r.character?.renownRank != null ? `RR <span class="num-val">${escapeHtml(r.character.renownRank)}</span>` : '';
     const comma = (r.character?.level != null && r.character?.renownRank != null) ? ', ' : '';
     const hasMeta = (r.character?.level != null) || (r.character?.renownRank != null);
 
+    const realmAttr = (opts?.mode === 'guilds' && r.character?.realm)
+      ? `data-guild-realm="${escapeHtml(String(r.character.realm))}"`
+      : '';
     tr.innerHTML = `
-      <td class="rank">${r.rank}</td>
+      <td class="rank">${escapeHtml(r.rank)}</td>
       <td>
         <span class="char-cell">
           ${iconHtml}
-          <span class="${clickable ? 'char-name' : ''}" ${opts?.mode === 'guilds' && r.character?.realm ? `data-guild-realm="${String(r.character.realm)}"` : ''}>${dispName}</span>
+          <span class="${clickable ? 'char-name' : ''}" ${realmAttr}>${dispName}</span>
           ${hasMeta ? `<span class="char-meta">${levelPart}${comma}${rrPart}</span>` : ''}
         </span>
       </td>
@@ -117,19 +114,19 @@ export function renderRows(rows: Row[], tbody: HTMLElement, opts?: { clickableNa
                   ? '<span class="star kill silver" title="Top 2 by kills" aria-label="Top 2 by kills">★</span>'
                   : '<span class="star kill bronze" title="Top 3 by kills" aria-label="Top 3 by kills">★</span>')
             : ''}</span>
-          <span class="cell-val">${r.kills}</span>
+          <span class="cell-val">${escapeHtml(r.kills)}</span>
         </span>
       </td>
       <td class="num neg">
         <span class="cell-wrap">
           <span class="icon-slot deaths-slot">${isPlayersBoard && isDeathsLeader ? '<span class="badge deaths" title="Most Deaths" aria-label="Most Deaths">✚</span>' : ''}</span>
-          <span class="cell-val">${r.deaths}</span>
+          <span class="cell-val">${escapeHtml(r.deaths)}</span>
         </span>
       </td>
       <td class="num ${kd >= 1 ? 'pos' : 'neg'}">
         <span class="cell-wrap">
           <span class="icon-slot kd-slot">${isPlayersBoard && isKdLeader ? '<span class="badge kd" title="Highest KDR" aria-label="Highest KDR">⚡︎</span>' : ''}</span>
-          <span class="cell-val">${kdText}</span>
+          <span class="cell-val">${escapeHtml(kdText)}</span>
         </span>
       </td>
       <td class="num lifetime all-kills"><span class="spinner" title="Loading…"></span></td>

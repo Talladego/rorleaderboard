@@ -12,21 +12,23 @@
     "check": "npm run typecheck && npm run lint && npm run build",
     "schema:fetch": "node ./scripts/fetch-schema.mjs",
     "graphql:validate": "node ./scripts/validate-graphql.mjs",
+    "test:xss": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-ts-ext.mjs ./scripts/check-xss.mts",
     "probe": "node ./scripts/probe-scenarios.cjs",
     "probe:ids": "node ./scripts/probe-scenario-ids.cjs",
     "probe:kd": "node ./scripts/probe-kd.cjs"
   },
   "devDependencies": {
-    "vite": "^7.1.3",
-    "tailwindcss": "^4",
-    "@tailwindcss/postcss": "^4.1.12",
-    "typescript": "^5",
     "@eslint/js": "^9",
-    "eslint": "^9",
-    "globals": "^15",
-    "@typescript-eslint/parser": "^8",
+    "@tailwindcss/postcss": "^4.1.12",
     "@typescript-eslint/eslint-plugin": "^8",
+    "@typescript-eslint/parser": "^8",
+    "eslint": "^9",
     "eslint-config-prettier": "^9",
-    "graphql": "^16.15.0"
+    "globals": "^15",
+    "graphql": "^16.15.0",
+    "linkedom": "^0.18.15",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vite": "^7.1.3"
   }
 }
