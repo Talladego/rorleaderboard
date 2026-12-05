@@ -42,8 +42,8 @@ function monthBoundsUTC(year, month1){
 }
 
 const SCEN_PAGE = `
-  query ScenProbe($id: ID!, $from: Long!, $to: Long!, $first: Int!, $after: String){
-    scenarios(first:$first, after:$after, characterId:$id, from:$from, to:$to){
+  query ScenProbe($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $after: String){
+    scenarios(first:$first, after:$after, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){
       pageInfo { hasNextPage endCursor }
       nodes {
         id points scoreboardEntries { team character { id } }
@@ -54,8 +54,8 @@ const SCEN_PAGE = `
 
 const TOTALS_QUERY = `
   query Totals($id: ID!){
-    wins: scenarios(first:1, characterId:$id, wins:true){ totalCount }
-    losses: scenarios(first:1, characterId:$id, wins:false){ totalCount }
+    wins: scenarios(first:1, where:{ scoreboardEntries:{ some:{ characterId:{ eq:$id }, isWinner:{ eq:true } } } }){ totalCount }
+    losses: scenarios(first:1, where:{ scoreboardEntries:{ some:{ characterId:{ eq:$id }, isWinner:{ eq:false } } } }){ totalCount }
   }
 `;
 
@@ -76,11 +76,8 @@ async function pickPageSize(endpoint, id, from, to){
 
 async function probeMonth(endpoint, charId, year, month1, limitPages){
   const { fromIso, toIso } = monthBoundsUTC(year, month1);
-  // API expects seconds for scenarios list; use seconds consistently
-  const fromMs = new Date(fromIso).getTime();
-  const toMs = new Date(toIso).getTime();
-  const from = Math.floor(fromMs/1000);
-  const to = Math.floor(toMs/1000);
+  const from = new Date(fromIso).toISOString();
+  const to = new Date(toIso).toISOString();
   const first = await pickPageSize(endpoint, charId, from, to);
   let after = null; let pages = 0;
   let wins = 0, losses = 0, unknown = 0, nodes = 0;

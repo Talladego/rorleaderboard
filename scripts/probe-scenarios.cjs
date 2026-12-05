@@ -40,8 +40,8 @@ async function gql(endpoint, query, variables) {
 }
 
 const SCEN_PAGE = `
-  query ScenProbe($id: ID!, $from: Long!, $to: Long!, $first: Int!, $after: String){
-    scenarios(first:$first, after:$after, characterId:$id, from:$from, to:$to){
+  query ScenProbe($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $after: String){
+    scenarios(first:$first, after:$after, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){
       pageInfo { hasNextPage endCursor }
       nodes {
         id winner startTime endTime points
@@ -52,8 +52,8 @@ const SCEN_PAGE = `
 `;
 
 const SCEN_PAGE_MIN = `
-  query ScenProbeMin($id: ID!, $from: Long!, $to: Long!, $first: Int!, $after: String){
-    scenarios(first:$first, after:$after, characterId:$id, from:$from, to:$to){
+  query ScenProbeMin($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $after: String){
+    scenarios(first:$first, after:$after, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){
       pageInfo { hasNextPage endCursor }
       nodes { id winner startTime endTime }
     }
@@ -62,20 +62,20 @@ const SCEN_PAGE_MIN = `
 
 const SCEN_PAGE_UNBOUNDED_MIN = `
   query ScenProbeUnboundedMin($id: ID!, $first: Int!, $after: String){
-    scenarios(first:$first, after:$after, characterId:$id){
+    scenarios(first:$first, after:$after, where:{ scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){
       pageInfo { hasNextPage endCursor }
       nodes { id winner startTime endTime }
     }
   }
 `;
 
-function toMs(iso) { return new Date(iso).getTime(); }
+function toIso(iso) { return new Date(iso).toISOString(); }
 function normDateStart(s) { return /\dT/.test(s) ? s : s + 'T00:00:00Z'; }
 function normDateEnd(s) { return /\dT/.test(s) ? s : s + 'T23:59:59Z'; }
 
 async function probeRange(endpoint, characterId, range, limitPages = 20) {
-  const from = toMs(range.fromIso);
-  const to = toMs(range.toIso);
+  const from = toIso(range.fromIso);
+  const to = toIso(range.toIso);
   let after; let pages = 0;
 
   // Determine an acceptable page size by probing common candidates
@@ -115,15 +115,6 @@ async function probeRange(endpoint, characterId, range, limitPages = 20) {
       try {
         data = await fetchBounded(SCEN_PAGE_MIN, from, to);
         nodes = (data && data.scenarios && data.scenarios.nodes) || [];
-        // If still zero, try assuming the API expects seconds instead of milliseconds
-        if (!nodes.length) {
-          const fromSec = Math.floor(from / 1000);
-          const toSec = Math.floor(to / 1000);
-          try {
-            data = await fetchBounded(SCEN_PAGE_MIN, fromSec, toSec);
-            nodes = (data && data.scenarios && data.scenarios.nodes) || [];
-          } catch {}
-        }
       } catch {}
     }
     if (!nodes.length) break;

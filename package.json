@@ -10,6 +10,8 @@
     "lint": "node node_modules/eslint/bin/eslint.js . --ext .ts,.tsx,.js,.cjs,.mjs",
     "lint:fix": "node node_modules/eslint/bin/eslint.js . --ext .ts,.tsx,.js,.cjs,.mjs --fix",
     "check": "npm run typecheck && npm run lint && npm run build",
+    "schema:fetch": "node ./scripts/fetch-schema.mjs",
+    "graphql:validate": "node ./scripts/validate-graphql.mjs",
     "probe": "node ./scripts/probe-scenarios.cjs",
     "probe:ids": "node ./scripts/probe-scenario-ids.cjs",
     "probe:kd": "node ./scripts/probe-kd.cjs"
@@ -24,6 +26,7 @@
     "globals": "^15",
     "@typescript-eslint/parser": "^8",
     "@typescript-eslint/eslint-plugin": "^8",
-    "eslint-config-prettier": "^9"
+    "eslint-config-prettier": "^9",
+    "graphql": "^16.15.0"
   }
 }

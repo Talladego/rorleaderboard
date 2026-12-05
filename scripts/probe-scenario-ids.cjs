@@ -54,10 +54,10 @@ const SCEN_BY_ID = `
 `;
 
 function toIso(ts) {
-  if (typeof ts !== 'number') return null;
-  // API may return ms; if it's too small, assume seconds and multiply
-  if (ts < 10_000_000_000) ts = ts * 1000;
-  return new Date(ts).toISOString();
+  if (ts == null || ts === '') return null;
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
 }
 
 function summarizeScenario(s) {

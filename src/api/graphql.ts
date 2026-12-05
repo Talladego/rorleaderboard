@@ -175,12 +175,11 @@ export async function fetchCharacterInfo(
   }
 }
 
-// Try to resolve a character by exact name. Attempts multiple likely schema shapes to be robust.
+// Resolve a character by exact name.
 export async function resolveCharacterByName(name: string, options?: { signal?: AbortSignal }): Promise<{ id: string | number; name: string; career?: string; level?: number; renownRank?: number } | null> {
   const nm = String(name).trim();
   if (!nm) return null;
-  // Attempt 1: characters connection with where filter
-  const tryCharactersWhere = async () => {
+  try {
     const q = `
       query FindByName($name: String!) {
         characters(first: 1, where: { name: { eq: $name } }) {
@@ -191,45 +190,15 @@ export async function resolveCharacterByName(name: string, options?: { signal?: 
     const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
     const node = data?.characters?.nodes?.[0];
     if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-    return null;
-  };
-  // Attempt 2: characterByName field
-  const tryCharacterByName = async () => {
-    const q = `
-      query FindByName2($name: String!) {
-        characterByName(name: $name) { id name career level renownRank }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.characterByName;
-    if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-    return null;
-  };
-  // Attempt 3: characters connection without where, using query arg (fallback API shape)
-  const tryCharactersQuery = async () => {
-    const q = `
-      query FindByName3($name: String!) {
-        characters(first: 1, query: $name) { nodes { id name career level renownRank } }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.characters?.nodes?.[0];
-    if (node?.id) return { id: node.id, name: node.name || nm, career: node.career, level: node.level, renownRank: node.renownRank };
-    return null;
-  };
-  // Try attempts in order; ignore schema errors and continue
-  try { const r = await tryCharactersWhere(); if (r) return r; } catch {}
-  try { const r = await tryCharacterByName(); if (r) return r; } catch {}
-  try { const r = await tryCharactersQuery(); if (r) return r; } catch {}
+  } catch {}
   return null;
 }
 
-// Try to resolve a guild by exact name. Attempts multiple likely schema shapes to be robust.
+// Resolve a guild by exact name.
 export async function resolveGuildByName(name: string, options?: { signal?: AbortSignal }): Promise<{ id: string | number; name: string; realm?: string } | null> {
   const nm = String(name).trim();
   if (!nm) return null;
-  // Attempt 1: guilds connection with where filter
-  const tryGuildsWhere = async () => {
+  try {
     const q = `
       query FindGuildByName($name: String!) {
         guilds(first: 1, where: { name: { eq: $name } }) {
@@ -240,35 +209,7 @@ export async function resolveGuildByName(name: string, options?: { signal?: Abor
     const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
     const node = data?.guilds?.nodes?.[0];
     if (node?.id) return { id: node.id, name: node.name || nm, realm: node.realm };
-    return null;
-  };
-  // Attempt 2: guildByName field
-  const tryGuildByName = async () => {
-    const q = `
-      query FindGuildByName2($name: String!) {
-        guildByName(name: $name) { id name realm }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.guildByName;
-    if (node?.id) return { id: node.id, name: node.name || nm, realm: node.realm };
-    return null;
-  };
-  // Attempt 3: guilds connection using query arg
-  const tryGuildsQuery = async () => {
-    const q = `
-      query FindGuildByName3($name: String!) {
-        guilds(first: 1, query: $name) { nodes { id name realm } }
-      }
-    `;
-    const data = await gql<any>(q, { name: nm }, { signal: options?.signal });
-    const node = data?.guilds?.nodes?.[0];
-    if (node?.id) return { id: node.id, name: node.name || nm, realm: node.realm };
-    return null;
-  };
-  try { const r = await tryGuildsWhere(); if (r) return r; } catch {}
-  try { const r = await tryGuildByName(); if (r) return r; } catch {}
-  try { const r = await tryGuildsQuery(); if (r) return r; } catch {}
+  } catch {}
   return null;
 }
 
@@ -278,8 +219,8 @@ export async function fetchLifetimeTotalsFor(id: number | string, options?: { si
     query Lifetime($id: ID!){
       byKills: kills(first:1, where:{ killerCharacterId:{ eq:$id } }){ totalCount }
       byDeaths: kills(first:1, where:{ victimCharacterId:{ eq:$id } }){ totalCount }
-      wins: scenarios(first:1, characterId: $id, wins: true){ totalCount }
-      losses: scenarios(first:1, characterId: $id, wins: false){ totalCount }
+      wins: scenarios(first:1, where: { scoreboardEntries: { some: { characterId: { eq: $id }, isWinner: { eq: true } } } }){ totalCount }
+      losses: scenarios(first:1, where: { scoreboardEntries: { some: { characterId: { eq: $id }, isWinner: { eq: false } } } }){ totalCount }
     }
   `;
   const data = await gql<any>(query, { id: String(id) }, { signal: options?.signal });
@@ -454,20 +395,22 @@ export async function fetchTopOpponents(
     const set = new Set<string>();
     if (fromSec == null || toSec == null) return set;
     const idStr = String(id);
+    const fromIso = secToIso(Math.floor(fromSec));
+    const toIso = secToIso(Math.floor(toSec!));
     const sizes = [100, 50, 25, 10];
     let after: string | undefined; let pages = 0; let selectedFirst = 25;
     // pick a working page size
     for (const f of sizes){
       try {
-        const q = `query TryFirst($id: ID!, $from: Long!, $to: Long!, $first: Int!){ scenarios(first:$first, characterId:$id, from:$from, to:$to){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
-        await gql<any>(q, { id: idStr, from: Math.floor(fromSec), to: Math.floor(toSec!), first: f }, { signal: opts.signal });
+        const q = `query TryFirst($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!){ scenarios(first:$first, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
+        await gql<any>(q, { id: idStr, from: fromIso, to: toIso, first: f }, { signal: opts.signal });
         selectedFirst = f; break;
       } catch(e:any){ const msg=String(e?.message||e).toLowerCase(); if(msg.includes('maximum allowed items')) continue; else throw e; }
     }
     while(pages < 50){
-      const q = `query Pick($id: ID!, $from: Long!, $to: Long!, $first: Int!, $after: String){ scenarios(first:$first, after:$after, characterId:$id, from:$from, to:$to){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
-      const resp = await gql<any>(q, { id: idStr, from: Math.floor(fromSec), to: Math.floor(toSec!), first: selectedFirst, after }, { signal: opts.signal });
-      const nodes: Array<{ id?: string; startTime?: number }> = resp?.scenarios?.nodes || [];
+      const q = `query Pick($id: ID!, $from: DateTime!, $to: DateTime!, $first: Int!, $after: String){ scenarios(first:$first, after:$after, where:{ startTime:{ gte:$from, lte:$to }, scoreboardEntries:{ some:{ characterId:{ eq:$id } } } }){ pageInfo{ hasNextPage endCursor } nodes{ id startTime } } }`;
+      const resp = await gql<any>(q, { id: idStr, from: fromIso, to: toIso, first: selectedFirst, after }, { signal: opts.signal });
+      const nodes: Array<{ id?: string; startTime?: string }> = resp?.scenarios?.nodes || [];
       for (const n of nodes){ const sid = String(n?.id||''); if(sid) set.add(sid); }
       const pi = resp?.scenarios?.pageInfo; if(!pi?.hasNextPage || !pi?.endCursor) break; after = pi.endCursor; pages++; scenarioPagesCounter = pages; emitProgress({ wins: scenarioWins, losses: scenarioLosses });
     }
