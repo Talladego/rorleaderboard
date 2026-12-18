@@ -403,12 +403,12 @@ async function openScoreSheet(charId: number, name: string, careerHint?: string)
       } catch { /* ignore */ }
     })();
 
-    // Fetch solo kills for the period using GraphQL kills(soloOnly: true) totalCount
+    // Fetch solo kills for the period: killer dealt 100% of the damage.
     (async () => {
       try {
         const SOLO_QUERY = `
           query SoloKills($cid: ID!, $from: DateTime!, $to: DateTime!) {
-            kills(soloOnly: true, where: { killerCharacterId: { eq: $cid }, time: { gte: $from, lt: $to } }) {
+            kills(where: { killerCharacterId: { eq: $cid }, time: { gte: $from, lt: $to }, damagePercent: { eq: 100 } }) {
               totalCount
             }
           }

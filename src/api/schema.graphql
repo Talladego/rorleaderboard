@@ -57,7 +57,7 @@ type Query {
   ): AbilityInfo
 
   """
-  Number of characters participating in one or more kills, per hour. The period is expanded to whole hours and can be at most 31 days. Recent hours are only included once they have been processed, which happens shortly after they end.
+  Number of characters participating in one or more kills, per hour. The period is expanded to whole hours and can be at most 31 days. Recent hours are only included once they have been processed, which happens shortly after they end. The characters counted can be narrowed with the where filter (for example where: { realm: { eq: ORDER }, level: { gte: 40 } }).
   """
   activeCharactersSeries(
     """ISO datetime (ex 2008-09-18T00:00:00Z)"""
@@ -67,17 +67,30 @@ type Query {
     to: DateTime!
 
     """Career"""
-    career: Career
+    career: Career @deprecated(reason: "Use where career filter instead")
 
     """Realm"""
-    realm: Realm
+    realm: Realm @deprecated(reason: "Use where realm filter instead")
 
     """Min level"""
-    minLevel: Byte
+    minLevel: Byte @deprecated(reason: "Use where level filter instead")
 
     """Max level"""
-    maxLevel: Byte
+    maxLevel: Byte @deprecated(reason: "Use where level filter instead")
+    where: ActiveCharacterHourFilterInput
   ): [ActiveCharactersPoint!]!
+
+  """Get one Old World Armory armor set by Id"""
+  armorSet(
+    """Armor set Id"""
+    id: ID!
+  ): ArmorSet
+
+  """The Old World Armory's armor sets, by tier"""
+  armorSets(
+    """Only the armor sets of this armory tier"""
+    tier: UnsignedByte
+  ): [ArmorSet!]!
 
   """Query for CharacterRatings matching a filter"""
   characterRatings(
@@ -148,6 +161,26 @@ type Query {
     order: [CreatureSortInput!]
   ): CreaturesConnection
 
+  """
+  What has happened on the server, newest first: zones locked and contested, keeps taken, fortress and city sieges, live events, scenarios, Zandri expeditions. A cursor is its entry rather than a position, so new entries do not shift the pages after it
+  """
+  eventLog(
+    """Returns the first _n_ elements from the list."""
+    first: Int
+
+    """Returns the elements in the list that come after the specified cursor."""
+    after: String
+
+    """Returns the last _n_ elements from the list."""
+    last: Int
+
+    """
+    Returns the elements in the list that come before the specified cursor.
+    """
+    before: String
+    where: EventLogEntryFilterInput
+  ): EventLogConnection
+
   """Get one game object"""
   gameObject(
     """Game Object Id"""
@@ -198,6 +231,29 @@ type Query {
     order: [GuildInfoSortInput!]
   ): GuildsConnection
 
+  """
+  The guilds a guild fought over a period, with the kills each way between them, counted by the killer's and the victim's guild at the time of the kill (assists aren't counted). The period can be at most 366 days.
+  """
+  guildRivals(
+    """Guild Id"""
+    guildId: ID!
+
+    """ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    from: DateTime!
+
+    """ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    to: DateTime!
+
+    """Which rivals come first"""
+    orderBy: GuildRivalOrder! = KILLS
+
+    """Only this rival guild, for the kills between two guilds"""
+    rivalGuildId: ID
+
+    """Number of rivals, at most 100"""
+    limit: Int! = 10
+  ): [GuildRival!]!
+
   """Get information on an instance encounter run"""
   instanceEncounterRun(
     """Instance Encounter Run Id"""
@@ -222,6 +278,28 @@ type Query {
     where: InstanceEncounterRunFilterInput
     order: [InstanceEncounterRunSortInput!]
   ): InstanceEncounterRunsConnection
+
+  """
+  How the runs of an instance's encounters that started in a period went: their counts, and how their durations and deaths are spread, over every recorded run rather than a page of them. One summary per encounter, in encounter order, including encounters without runs in the period. The period can be at most 366 days.
+  """
+  instanceEncounterSummaries(
+    """Id of the instance"""
+    instanceId: ID!
+
+    """Only these encounters of the instance"""
+    encounterIds: [ID!]
+
+    """
+    Runs that started at or after this ISO datetime (ex 2008-09-18T00:00:00Z)
+    """
+    from: DateTime!
+
+    """Runs that started before this ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    to: DateTime!
+
+    """Summarise every attempt rather than only the completed runs"""
+    includeWipes: Boolean! = false
+  ): [InstanceEncounterSummary!]!
 
   """Get information on an instance"""
   instance(
@@ -256,6 +334,9 @@ type Query {
 
   """Query for instance runs matching a filter"""
   instanceRuns(
+    """Only runs this character took part in"""
+    characterId: ID
+
     """Returns the first _n_ elements from the list."""
     first: Int
 
@@ -282,7 +363,7 @@ type Query {
   """Query for items matching a filter"""
   items(
     """Has stats"""
-    hasStats: [Stat!]
+    hasStats: [Stat!] @deprecated(reason: "Use where stats filter instead, with and for several stats")
 
     """Usable by career"""
     usableByCareer: Career
@@ -352,40 +433,40 @@ type Query {
     includeAssists: Boolean
 
     """From timestamp"""
-    from: Long @deprecated
+    from: Long @deprecated(reason: "Use where time filter instead")
 
     """To timestamp"""
-    to: Long @deprecated
+    to: Long @deprecated(reason: "Use where time filter instead")
 
     """Killer Character Id"""
-    killerId: ID @deprecated
+    killerId: ID @deprecated(reason: "Use where killerCharacterId filter instead")
 
     """Victim Character Id"""
-    victimId: ID @deprecated
+    victimId: ID @deprecated(reason: "Use where victimCharacterId filter instead")
 
     """Killer Guild Id"""
-    killerGuildId: ID @deprecated
+    killerGuildId: ID @deprecated(reason: "Use where killerGuildId filter instead")
 
     """Victim Guild Id"""
-    victimGuildId: ID @deprecated
+    victimGuildId: ID @deprecated(reason: "Use where victimGuildId filter instead")
 
     """Scenario Id"""
-    scenarioId: ID @deprecated
+    scenarioId: ID @deprecated(reason: "Use where scenarioId filter instead")
 
     """Zone Id"""
-    zoneId: ID @deprecated
+    zoneId: ID @deprecated(reason: "Use where zoneId filter instead")
 
     """Player Feud"""
-    playerFeudFilter: PlayerFeudFilterInput
+    playerFeudFilter: PlayerFeudFilterInput @deprecated(reason: "Use where filter with or on killerCharacterId and victimCharacterId instead")
 
     """Guild Feud"""
-    guildFeudFilter: GuildFeudFilterInput
+    guildFeudFilter: GuildFeudFilterInput @deprecated(reason: "Use where filter with or on killerGuildId and victimGuildId instead")
 
     """Solo Kills only"""
-    soloOnly: Boolean! = false
+    soloOnly: Boolean! = false @deprecated(reason: "Use where damagePercent filter instead")
 
     """Instance Id"""
-    instanceId: String
+    instanceId: ID @deprecated(reason: "Use where instanceId filter instead")
 
     """Returns the first _n_ elements from the list."""
     first: Int
@@ -402,34 +483,84 @@ type Query {
     before: String
     where: KillFilterInput
   ): KillsConnection
+
+  """
+  Where kills happened on the map of a zone or a scenario instance, counted in a 64 by 64 grid over the map. Either zoneId or instanceId is needed; the kills counted can be narrowed with the where filter (for example where: { time: { gte: "2008-09-18T00:00:00Z" } })
+  """
   killsHeatmap(
-    """Zone Id"""
+    """Zone Id, the map the kills are counted on"""
     zoneId: ID
 
     """From timestamp"""
-    from: Long
+    from: Long @deprecated(reason: "Use where time filter instead")
 
     """To timestamp"""
-    to: Long
+    to: Long @deprecated(reason: "Use where time filter instead")
 
     """Killer Character Id"""
-    killerId: ID
+    killerId: ID @deprecated(reason: "Use where killerCharacterId filter instead")
 
     """Victim Character Id"""
-    victimId: ID
+    victimId: ID @deprecated(reason: "Use where victimCharacterId filter instead")
 
     """Killer Guild Id"""
-    killerGuildId: ID
+    killerGuildId: ID @deprecated(reason: "Use where killerGuildId filter instead")
 
     """Victim Guild Id"""
-    victimGuildId: ID
+    victimGuildId: ID @deprecated(reason: "Use where victimGuildId filter instead")
 
     """Solo Kills only"""
-    soloOnly: Boolean! = false
+    soloOnly: Boolean! = false @deprecated(reason: "Use where damagePercent filter instead")
 
-    """Instance Id"""
+    """Scenario instance Id, the map the kills are counted on"""
     instanceId: ID
+    where: KillFilterInput
   ): [KillsHeatmapPoint!]!
+
+  """
+  Number of kills recorded per hour, counting every kill rather than the characters taking part in them (see activeCharactersSeries for those). The period is expanded to whole hours and can be at most 31 days. Recent hours are only included once they have been counted, which happens shortly after they end, so an hour without a point hasn't been counted yet, while a point with a total of 0 is an hour without kills. The kills counted can be narrowed with the where filter (for example where: { killerRealm: { eq: ORDER }, victimCareer: { eq: CHOSEN }, solo: { eq: true } }).
+  """
+  killsSeries(
+    """ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    from: DateTime!
+
+    """ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    to: DateTime!
+
+    """Only kills made by characters of this realm"""
+    realm: Realm @deprecated(reason: "Use where killerRealm filter instead")
+
+    """Only kills made by this career"""
+    killerCareer: Career @deprecated(reason: "Use where killerCareer filter instead")
+
+    """Only kills of this career"""
+    victimCareer: Career @deprecated(reason: "Use where victimCareer filter instead")
+
+    """Only kills where the killer did all the damage"""
+    soloOnly: Boolean! = false @deprecated(reason: "Use where solo filter instead")
+    where: KillHourFilterInput
+  ): [KillsPoint!]!
+
+  """Get one live event, if it is enabled"""
+  liveEvent(
+    """Live event Id"""
+    id: ID!
+  ): LiveEvent
+
+  """
+  The enabled live events that run at some point during a period (they start before it ends and end after it starts), earliest first. The period can be at most 366 days. The live events returned can be narrowed with the where filter (for example where: { kind: { eq: WEEKEND_WARFRONT } }).
+  """
+  liveEvents(
+    """ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    from: DateTime!
+
+    """ISO datetime (ex 2008-09-18T00:00:00Z)"""
+    to: DateTime!
+
+    """Only live events of this kind"""
+    kind: LiveEventKind @deprecated(reason: "Use where kind filter instead")
+    where: LiveEventFilterInput
+  ): [LiveEvent!]!
 
   """Get one guild"""
   quest(
@@ -455,11 +586,28 @@ type Query {
     where: QuestFilterInput
     order: [QuestSortInput!]
   ): QuestsConnection
-  rankedSeasons: [RankedSeason!]!
+
+  """
+  The months of the Deathmatch leaderboard, this one first and back to the first that has a board
+  """
+  rankedMonths: [RankedMonth!]!
+
+  """A month of the Deathmatch leaderboard by id; this month without one"""
+  rankedMonth(
+    """Month Id"""
+    id: ID
+  ): RankedMonth
+
+  """The ranked seasons, kept as they ended"""
+  rankedSeasons: [RankedSeason!]! @deprecated(reason: "The leaderboard is monthly now: use rankedMonths")
+
+  """
+  A ranked season by id; the one in progress without one, if there is one
+  """
   rankedSeason(
     """Season Id"""
     id: ID
-  ): RankedSeason
+  ): RankedSeason @deprecated(reason: "The leaderboard is monthly now: use rankedMonth")
 
   """Get scenario result from instance id"""
   scenario(
@@ -538,10 +686,10 @@ type Query {
   """Query for skirmishes records matching a filter"""
   skirmishes(
     """Character Id"""
-    characterId: ID
+    characterId: ID @deprecated(reason: "Use where filter on scoreboard entries characterId instead")
 
     """Guild Id"""
-    guildId: ID
+    guildId: ID @deprecated(reason: "Use where filter on scoreboard entries guildId instead")
 
     """Returns the first _n_ elements from the list."""
     first: Int
@@ -624,6 +772,11 @@ type Query {
     before: String
     where: TomeOfKnowledgeEntryFilterInput
   ): TomeOfKnowledgeEntriesConnection
+
+  """
+  The signed-in user. Needs a WarAccounts access token with the game_accounts:read scope (Authorization: Bearer).
+  """
+  me: Viewer!
 
   """Get one War Journal Entry by Id"""
   warJournalEntry(
@@ -713,6 +866,22 @@ type ActiveCharactersPoint {
 
   """Number of active Destruction characters"""
   destruction: Int!
+}
+
+"""
+An armor set in the Old World Armory, with one item set for each career
+"""
+type ArmorSet {
+  id: ID!
+
+  """Armory tier of the set (1-8)"""
+  tier: UnsignedByte!
+
+  """The item sets of this armor set, lowest level first"""
+  itemSets(
+    """Only the item sets with items this career can use"""
+    usableByCareer: Career
+  ): [ItemSet!]!
 }
 
 """Holds information about one attacker in a kill"""
@@ -815,6 +984,15 @@ type BombTargetMapPoint implements MapPoint & Location {
   realm: Realm
 }
 
+"""A career and the number of matching kills it took part in"""
+type CareerKillCount {
+  """Career"""
+  career: Career!
+
+  """Number of matching kills"""
+  count: Int!
+}
+
 """
 An item offered for reaching a chapter's influence tier; the player takes one of the tier's rewards
 """
@@ -882,6 +1060,33 @@ type ChapterMapPoint implements MapPoint & Location {
   services: [HubService!]!
 }
 
+"""
+A character's influence in one chapter, and which of its rewards it has claimed
+"""
+type CharacterInfluence {
+  character: Character!
+
+  """
+  Id of the chapter, also when the chapter is no longer in the world data
+  """
+  chapterId: ID!
+
+  """The chapter; null if it is no longer in the world data"""
+  chapter: Chapter
+
+  """Influence gained in the chapter"""
+  influence: UnsignedInt!
+
+  """Whether the character has claimed the chapter's first reward"""
+  tier1Claimed: Boolean!
+
+  """Whether the character has claimed the chapter's second reward"""
+  tier2Claimed: Boolean!
+
+  """Whether the character has claimed the chapter's third reward"""
+  tier3Claimed: Boolean!
+}
+
 type CharacterItem {
   """Slot where the item is equipped"""
   equipSlot: EquipSlot!
@@ -916,12 +1121,140 @@ type CharacterItem {
   talismans: [Item!]!
 }
 
-"""Info about a quest objective"""
+"""A character and the number of matching kills they took part in"""
+type CharacterKillCount {
+  """Number of matching kills"""
+  count: Int!
+
+  """Character information, null if the character no longer exists"""
+  character: Character
+}
+
+"""
+A reward stage of a live event, and whether the character has reached and claimed it
+"""
+type CharacterLiveEventStage {
+  """The progress it takes to reach the stage"""
+  threshold: UnsignedInt!
+
+  """Whether the character's progress has reached the stage"""
+  reached: Boolean!
+
+  """Whether the character has claimed the stage's reward"""
+  claimed: Boolean!
+}
+
+"""A live event task, with how far the character has got"""
+type CharacterLiveEventTask {
+  id: ID!
+
+  """
+  The task's title; null until the task is revealed, some time into the event
+  """
+  title: String
+
+  """
+  What the task asks for; null until the task is revealed, some time into the event
+  """
+  summary: String
+
+  """
+  Whether the task is only shown, and doesn't count towards the event's progress
+  """
+  textOnly: Boolean!
+
+  """
+  How far the character has got: times done for a task without sub-tasks, sub-tasks done for one with them
+  """
+  current: UnsignedInt!
+
+  """
+  What current goes up to: the times it takes (1 until the task is revealed), or the sub-tasks that count
+  """
+  total: UnsignedInt!
+
+  """Whether the character has done the task"""
+  done: Boolean!
+
+  """
+  The sub-tasks shown to the character: some only once started or done, and hidden ones never
+  """
+  subTasks: [CharacterLiveEventTask!]!
+}
+
+"""
+A character's progress in a live event, as its live event window shows it in game
+"""
+type CharacterLiveEvent {
+  character: Character!
+  liveEvent: LiveEvent!
+
+  """
+  The character's progress: the share of the event's tasks it has done, out of the last stage's threshold, so a stage is reached when this is at least its threshold
+  """
+  progress: UnsignedInt!
+
+  """
+  How many of the event's tasks (those that count) the character has done
+  """
+  tasksCompleted: UnsignedInt!
+
+  """
+  How many of the event's tasks count towards its progress for the character
+  """
+  tasksTotal: UnsignedInt!
+
+  """The event's three reward stages, in order"""
+  stages: [CharacterLiveEventStage!]!
+
+  """The event's tasks for the character's realm, career and race, by id"""
+  tasks: [CharacterLiveEventTask!]!
+
+  """
+  When the character last made progress in the event; null if that wasn't recorded
+  """
+  lastProgressedAt: DateTime
+}
+
+"""
+An objective of a character's quest, with how far the character has got
+"""
+type CharacterQuestObjective {
+  objective: QuestObjective!
+
+  """
+  Times the character has done it so far (the objective's count is how many it takes)
+  """
+  count: Int!
+}
+
+"""A quest a character is on or has handed in"""
+type CharacterQuest {
+  character: Character!
+
+  """The quest; null if it is no longer in the world data"""
+  quest: Quest
+
+  """Whether the character has handed the quest in"""
+  done: Boolean!
+
+  """
+  When the character handed the quest in; null if it hasn't, or if that wasn't recorded
+  """
+  completedAt: DateTime
+
+  """
+  The quest's objectives in order, each with how far the character has got
+  """
+  objectives: [CharacterQuestObjective!]!
+}
+
+"""A character's scenario rating"""
 type CharacterRating {
   """Character information"""
   character: Character!
 
-  """Season ID"""
+  """Season ID; 0 for the perpetual ratings"""
   seasonId: ID!
 
   """Rating type"""
@@ -932,7 +1265,55 @@ type CharacterRating {
 
   """Sigma"""
   sigma: Float!
+
+  """When the character's last match rated by this rating ended, if known"""
+  latestMatch: DateTime
   rating: Float!
+}
+
+"""One of a character's scenarios, with how their side and the enemy did"""
+type CharacterScenarioGame {
+  """The scenario"""
+  scenario: ScenarioRecord!
+
+  """The character's own scoreboard entry"""
+  entry: ScenarioScoreboardEntry!
+
+  """Damage"""
+  damage: ScenarioSide!
+
+  """Healing of others"""
+  healingOthers: ScenarioSide!
+
+  """Protection of others"""
+  protectionOthers: ScenarioSide!
+
+  """Death blows"""
+  deathBlows: ScenarioSide!
+}
+
+"""A character's scenarios over a period"""
+type CharacterScenarioGames {
+  """The scenarios, in the order they started"""
+  games: [CharacterScenarioGame!]!
+
+  """The character's teammates in the most of the scenarios, most first"""
+  allies(
+    """How many to list"""
+    first: Int! = 10
+  ): [ScenarioAlly!]!
+}
+
+"""A character's skirmish scoreboard entries of one month added up"""
+type CharacterSkirmishMonth {
+  """Start of the month (UTC)"""
+  month: DateTime!
+
+  """The month's RvR skirmishes"""
+  rvr: SkirmishScoreboardTotals!
+
+  """The month's scenario skirmishes"""
+  scenarios: SkirmishScoreboardTotals!
 }
 
 input CharacterStatsInput {
@@ -985,7 +1366,7 @@ type Character implements SearchContent {
   gender: Gender!
 
   """Body model chosen at character creation"""
-  modelId: Int!
+  modelId: ID!
 
   """
   Appearance chosen at character creation or the barber (face, hair, colours and racial features), one value each, in the order the client sends them
@@ -1009,12 +1390,51 @@ type Character implements SearchContent {
 
   """Scenario ratings for the character"""
   ratings: [CharacterRating!]!
+
+  """
+  The character's skirmish scoreboard entries added up a month at a time (UTC), RvR and scenarios apart, over the days from `from` up to `to`. A skirmish counts on the day it ended, within about half an hour of being listed. Days are taken whole, so pass UTC midnights, such as the first of a month. Only months with skirmishes are listed, in order.
+  """
+  skirmishMonths(
+    """First day (UTC midnight)"""
+    from: DateTime!
+
+    """Day after the last (UTC midnight)"""
+    to: DateTime!
+  ): [CharacterSkirmishMonth!]!
+
+  """
+  The scenarios the character played that started from `from` up to `to`, at most 366 days, each with the character's own scoreboard entry and how their side and the enemy did, and the teammates they played with most.
+  """
+  scenarioGames(
+    """Start of the period"""
+    from: DateTime!
+
+    """End of the period"""
+    to: DateTime!
+  ): CharacterScenarioGames!
+
+  """
+  The character's skirmish scoreboard entries added up over the skirmishes matching `where`, for example a period, or only RvR with `scenarioId: { eq: "0" }`.
+  """
+  skirmishTotals(where: SkirmishFilterInput): SkirmishScoreboardTotals!
 }
 
 type CitySiegeEvent implements Event {
   name: String!
   startTime: DateTime!
   endTime: DateTime
+}
+
+"""A capital city, which can be sieged"""
+type City {
+  """The unique identifier of the city"""
+  id: ID!
+
+  """The name of the city"""
+  name: String!
+
+  """The realm the city belongs to"""
+  realm: Realm!
 }
 
 """A colour as red, green and blue (0-255) and an intensity"""
@@ -1061,10 +1481,21 @@ type CreatureSpawn {
 type Creature implements SearchContent {
   id: ID!
   name: String!
-  title: CreatureTitle
+
+  """Title shown under the creature's name; null for none"""
+  title: String
   realm: Realm
   modelName: String!
   spawns: [CreatureSpawn!]!
+
+  """War Journal entry (chapter) the creature is part of; null for none"""
+  warJournalEntry: WarJournalEntry
+
+  """War Journal entries whose NPC (npcName) is this creature"""
+  namedInWarJournalEntries: [WarJournalEntry!]!
+
+  """Tome of Knowledge Noteworthy Person the creature is; null for none"""
+  noteworthyPerson: NoteworthyPerson
   questsStarter: [Quest!]!
   questsFinisher: [Quest!]!
 
@@ -1084,6 +1515,49 @@ type Creature implements SearchContent {
     """
     before: String
   ): VendorItemsConnection
+
+  """
+  The loot groups that can drop from this creature, from the loot tables (not from drops seen), in the order they are rolled: when killed, then when butchered or scavenged. Groups that depend on the looter (a quest, a live event, a requirement) are included and say so
+  """
+  lootTable(
+    """
+    Include the general groups (world drops for any unit of its rank, level and zone), not only the ones for it or its creature groups
+    """
+    includeGeneral: Boolean! = true
+  ): [LootTableGroup!]!
+}
+
+"""
+How the values of a sample are spread, over the whole sample rather than a page of it
+"""
+type Distribution {
+  """Number of values in the sample"""
+  sampleCount: Int!
+
+  """Smallest value; null if the sample is empty"""
+  min: Float
+
+  """Largest value; null if the sample is empty"""
+  max: Float
+
+  """Mean of the values; null if the sample is empty"""
+  mean: Float
+
+  """
+  The value below which each fraction of the sample lies, interpolated linearly between the two closest values (as SQL's PERCENTILE_CONT). Empty if the sample is.
+  """
+  percentiles(
+    """Fractions from 0 to 1 (0.5 is the median), at most 20"""
+    at: [Float!]! = [0.1, 0.25, 0.5, 0.75, 0.9]
+  ): [Percentile!]!
+
+  """
+  The sample counted in bins of a width, aligned to multiples of it, from the bin of the smallest value to the bin of the largest (empty bins between them included). At most 200 bins.
+  """
+  histogram(
+    """Width of each bin, above 0"""
+    binWidth: Float!
+  ): [HistogramBin!]!
 }
 
 """
@@ -1261,213 +1735,6 @@ enum CraftingItemType {
   STIMULANT
 }
 
-enum CreatureTitle {
-  NONE
-  TRAINER
-  CAREER_TRAINER
-  RENOWN_TRAINER
-  APOTHECARY
-  BUTCHER
-  CULTIVATOR
-  SALVAGER
-  SCAVENGER
-  HEDGE_WIZARD
-  MERCHANT
-  ARMOR_MERCHANT
-  WEAPON_MERCHANT
-  CAMP_MERCHANT
-  SIEGE_WEAPON_MERCHANT
-  CRAFT_SUPPLY_MERCHANT
-  RENOWN_GEAR_MERCHANT
-  RALLY_MASTER
-  FLIGHT_MASTER
-  GUILD_REGISTRAR
-  HEALER
-  POSTMASTER
-  BANKER
-  AUCTIONEER
-  GUARD
-  WAR_GUARD
-  BODYGUARD
-  DOGOF_WAR
-  SERGEANT
-  KEEP_LORD
-  FORTRESS_LORD
-  MOUNT_VENDOR
-  KILL_COLLECTOR
-  STABLE_MASTER
-  QUARTERMASTER
-  HERALD
-  NAME_REGISTRAR
-  VAULT_KEEPER
-  LIBRARIAN
-  REALTOR
-  APPRENTICE_RENOWN_TRAINER
-  LIVE_EVENT_MASTER
-  NORDLAND_XI_GUARD
-  FESTENPLATZ_GUARD
-  HARVEST_SHRINE_GUARD
-  LOST_LAGOON_GUARD
-  GREYSTONE_GUARD
-  MONASTERY_GUARD
-  CRYPT_GUARD
-  KINSHELS_GUARD
-  VERENTANES_GUARD
-  FEITENS_GUARD
-  TAVERN_GUARD
-  HALLENFURT_GUARD
-  QUARRY_GUARD
-  REIKWATCH_GUARD
-  RUNEHAMMER_GUARD
-  SCHWENDERHALLE_GUARD
-  KURLOV_ARMORY_GUARD
-  MARTYRS_SQUARE_GUARD
-  GRAVEYARD_GUARD
-  ORTELVON_ZARIS_GUARD
-  SHRINEOF_TIME_GUARD
-  EVERCHOSEN_GUARD
-  CHOKETHORN_GUARD
-  THAUGAMOND_GUARD
-  LOOKOUT_GUARD
-  OUTPOST_GUARD
-  STONEMINE_GUARD
-  CANNON_BATTERY_GUARD
-  LIGHTHOUSE_GUARD
-  IRONCLAD_GUARD
-  ALCADIZAARS_GUARD
-  GOBLIN_ARMORY_GUARD
-  KARAGAZ_GUARD
-  ARTILLERY_RANGE_GUARD
-  FURRIGS_FALL_GUARD
-  BREWERY_GUARD
-  HARDWATER_GUARD
-  ICEHEARTH_GUARD
-  GROMRIL_JUNCTION_GUARD
-  DOLGRUNDS_GUARD
-  DOOMSTRIKER_GUARD
-  GROMRIL_KRUK_GUARD
-  HEADWALL_GUARD
-  KARAK_PALIK_GUARD
-  MADCAP_GUARD
-  BEAST_PENS_GUARD
-  ROTTENPIKE_GUARD
-  LOBBA_MILL_GUARD
-  LORENDYTH_GUARD
-  ALTAROF_KHAINE_GUARD
-  SHARDOF_GRIEF_GUARD
-  NIGHTFLAME_GUARD
-  SIEGE_CAMP_GUARD
-  SHADOW_SPIRE_GUARD
-  REAVER_STABLES_GUARD
-  NEEDLEOF_ELLYRION_GUARD
-  WOOD_CHOPPAZ_GUARD
-  MAIDENS_LANDING_GUARD
-  SPIREOF_TECLIS_GUARD
-  SARI_DAROIR_GUARD
-  CHILLWIND_GUARD
-  BEL_KORHADRIS_GUARD
-  SANCTUARY_GUARD
-  SIEGE_CAMP2_GUARD
-  MILAITHS_MEMORY_GUARD
-  MOURNFIRE_GUARD
-  PELGORATH_GUARD
-  FIREGUARD_SPIRE_GUARD
-  SENLATHIAN_STAND_GUARD
-  SARATHANAN_VALE_GUARD
-  CONQUEROR_SHRINE_GUARD
-  BARRACKS_GUARD
-  TOME_TACTIC_LIBRARIAN
-  TOME_TROPHY_LIBRARIAN
-  BASIC_RENOWN_GEAR_MERCHANT
-  VETERAN_RENOWN_GEAR_MERCHANT
-  ADVANCED_RENOWN_GEAR_MERCHANT
-  ELITE_RENOWN_GEAR_MERCHANT
-  UPGRADE_MERCHANT
-  DOOR_REPAIR_MERCHANT
-  STANDARD_MERCHANT
-  HEALING_RITUALIST
-  LIFETAP_RITUALIST
-  SIEGE_QUARTERMASTER
-  RECRUIT_MEDALLION_QUARTERMASTER
-  SCOUT_MEDALLION_QUARTERMASTER
-  SOLDIER_MEDALLION_QUARTERMASTER
-  OFFICER_MEDALLION_QUARTERMASTER
-  ROYAL_QUARTERMASTER
-  EXPEDITION_QUARTERMASTER
-  BLACKSMITH
-  TOME_ACCESSORY_LIBRARIAN
-  TOME_TOKEN_LIBRARIAN
-  TALISMAN_MERCHANT
-  THE_FORCES_OF_ORDER
-  THE_FORCES_OF_DESTRUCTION
-  CRUSADER_QUARTERMASTER
-  RECRUIT_EMBLEM_QUARTERMASTER
-  SCOUT_EMBLEM_QUARTERMASTER
-  SOLDIER_EMBLEM_QUARTERMASTER
-  OFFICER_EMBLEM_QUARTERMASTER
-  VANQUISHER_QUARTERMASTER
-  APPRENTICE_CAREER_TRAINER
-  RECORDS_KEEPER
-  VERY_SPECIAL_DYE_VENDOR
-  MAJOR_TALISMAN_MERCHANT
-  GREATER_TALISMAN_MERCHANT
-  SUPERIOR_TALISMAN_MERCHANT
-  POTENT_TALISMAN_MERCHANT
-  SPECIALIZED_ARMORSMITH
-  LIGHT_MOUNT_VENDOR
-  HEAVY_MOUNT_VENDOR
-  SPECIALTY_MOUNT_WRANGLER
-  RENOWN_ARMOR_QUARTERMASTER
-  RENOWN_WEAPON_QUARTERMASTER
-  COMPANION_KEEPER
-  NOVELTY_VENDOR
-  TACTICAL_ADVISOR
-  BARBER_SURGEON
-  COMMODITIES_QUARTERMASTER
-  SUNDRIES_QUARTERMASTER
-  BLACK_MARKET_MERCHANT
-  GENERAL
-  FORTRESS_GENERAL
-  RELIC_GUARDIAN
-  WAR_CREST_VAULT_KEEPER
-  OPPRESSOR_EMBLEM_QUARTERMASTER
-  CONQUEROR_EMBLEM_QUARTERMASTER
-  DOMINATOR_EMBLEM_QUARTERMASTER
-  CONQUERER_MEDALLION_QUARTERMASTER
-  TRIUMPHANT_EMBLEM_QUARTERMASTER
-  VICTORIOUS_QUARTERMASTER
-  INVADER_MEDALLION_QUARTERMASTER
-  RECRUIT_COIN_QUARTERMASTER
-  SCOUT_COIN_QUARTERMASTER
-  SOLDIER_COIN_QUARTERMASTER
-  OFFICER_COIN_QUARTERMASTER
-  KEEP_FLIGHT_MASTER
-  DUNGEON_WEAPONS_MERCHANT
-  SPECIALIZATIONS_TRAINER
-  RANKED_QUARTERMASTER
-  CARNAGE_ARMOR_QUARTERMASTER
-  HAVOC_ARMOR_QUARTERMASTER
-  MAYHEM_ARMOR_QUARTERMASTER
-  RUIN_ARMOR_QUARTERMASTER
-  BRAGGART_ARMOR_QUARTERMASTER
-  CHALLENGER_ARMOR_QUARTERMASTER
-  DUELIST_ARMOR_QUARTERMASTER
-  MERCENARY_ARMOR_QUARTERMASTER
-  DOMINATOR_ARMOR_QUARTERMASTER
-  OPPRESSOR_ARMOR_QUARTERMASTER
-  DECIMATOR_ARMOR_QUARTERMASTER
-  OBLITERATOR_ARMOR_QUARTERMASTER
-  DEVASTATOR_ARMOR_QUARTERMASTER
-  ANNIHILATOR_ARMOR_QUARTERMASTER
-  CONQUEROR_ARMOR_QUARTERMASTER
-  VANQUISHER_ARMOR_QUARTERMASTER
-  INVADER_ARMOR_QUARTERMASTER
-  WARLORD_ARMOR_QUARTERMASTER
-  SOVEREIGN_ARMOR_QUARTERMASTER
-  WAR_EMBLEM_QUARTERMASTER
-  WAR_EMBLEM_MERCHANT
-}
-
 """Character equipment slots"""
 enum EquipSlot {
   NONE
@@ -1497,6 +1764,52 @@ enum EquipSlot {
   JEWELLERY4
 }
 
+"""What an event log entry tells happened"""
+enum EventLogType {
+  """A live event started"""
+  LIVE_EVENT_STARTED
+
+  """A live event ended"""
+  LIVE_EVENT_ENDED
+
+  """
+  A scenario started. It is logged when the scenario ends, so it can appear after entries newer than it
+  """
+  SCENARIO_STARTED
+
+  """A scenario ended; the entry's realm won, none for a draw"""
+  SCENARIO_ENDED
+
+  """A realm took a keep by killing its lord; the entry's realm took it"""
+  KEEP_CAPTURED
+
+  """A Zandri expedition started"""
+  ZANDRI_EXPEDITION_STARTED
+
+  """
+  A Zandri expedition ended; the entry's realm won, none if it closed without a winner
+  """
+  ZANDRI_EXPEDITION_ENDED
+
+  """An RvR zone locked; the entry's realm won it, none for a draw"""
+  ZONE_LOCKED
+
+  """An RvR zone opened for capture"""
+  ZONE_CONTESTED
+
+  """The siege of a fortress started; the entry's realm attacks"""
+  FORTRESS_SIEGE_STARTED
+
+  """The siege of a fortress ended; the entry's realm won"""
+  FORTRESS_SIEGE_ENDED
+
+  """A city siege started; the entry's realm attacks"""
+  CITY_SIEGE_STARTED
+
+  """A city siege ended; the entry's realm won"""
+  CITY_SIEGE_ENDED
+}
+
 """Player Archetypes"""
 enum Archetype {
   TANK
@@ -1522,6 +1835,14 @@ enum Gender {
 
   """Female"""
   FEMALE
+}
+
+enum GuildRivalOrder {
+  """The guilds the guild asked about killed the most"""
+  KILLS
+
+  """The guilds that killed the guild asked about the most"""
+  DEATHS
 }
 
 """A service a chapter's or war camp's map pin lists"""
@@ -1682,6 +2003,44 @@ enum LandmarkImportance {
   MINOR
 }
 
+"""
+What kind of live event it is, as the server runs it (not from its name or dates)
+"""
+enum LiveEventKind {
+  """
+  A live event, shown in the live event window with its tasks and rewards
+  """
+  LIVE_EVENT
+
+  """
+  A weekend warfront: its scenarios are shown as a weekend warfront rather than a live event in the scenario queue
+  """
+  WEEKEND_WARFRONT
+
+  """
+  A week-long event, such as the weekly ranked and RvR warfronts: its scenarios are shown as weekly in the scenario queue
+  """
+  WEEKLY
+}
+
+enum LootTableEvent {
+  """Looted from the corpse after a kill"""
+  KILL
+
+  """
+  Gathered from the corpse with the Butchering skill, after it has been looted
+  """
+  BUTCHER
+
+  """
+  Gathered from the corpse with the Scavenging skill, after it has been looted, if it can't be butchered
+  """
+  SCAVENGE
+
+  """Got by using the game object"""
+  INTERACT
+}
+
 """Side of its point a map text is drawn from"""
 enum MapTextAnchor {
   LEFT
@@ -1757,6 +2116,7 @@ enum Race {
 enum RankedLeaderboardRatingType {
   RANKED_SOLO
   RANKED_GROUP
+  DEATHMATCH
 }
 
 enum RatingType {
@@ -1764,6 +2124,7 @@ enum RatingType {
   RANKED_SOLO
   RANKED_GROUP
   CITY
+  DEATHMATCH
 }
 
 enum Realm {
@@ -1800,6 +2161,9 @@ enum ScenarioQueueType {
 
   """Solo Ranked scenarios"""
   SOLO_RANKED
+
+  """Ranked 6v6 Deathmatch scenarios, of solos and groups from both realms"""
+  DEATHMATCH
 }
 
 enum ScenarioType {
@@ -1965,6 +2329,238 @@ enum ZoneType {
   INSTANCE
 }
 
+"""
+A city siege started or ended. The realm that wins more of its instances wins it, the defenders on a tie
+"""
+type CitySiegeLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """Realm that attacked, when it started; realm that won, when it ended"""
+  realm: Realm
+
+  """The city sieged"""
+  city: City
+
+  """Realm that defended the city"""
+  defendingRealm: Realm
+
+  """
+  When the siege started, in its end's entry; null if the server restarted during it
+  """
+  siegeStart: DateTime
+
+  """How many of the siege's instances Order won; null when it started"""
+  orderInstanceWins: Int
+
+  """
+  How many of the siege's instances Destruction won; null when it started
+  """
+  destructionInstanceWins: Int
+
+  """The city's rating after the siege, 1 to 5; null when it started"""
+  rating: Byte
+}
+
+"""
+Something that happened on the server, such as a keep taken or a scenario ended. Each kind of entry is a type of its own with what only it has
+"""
+interface EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """Realm that did it or won, if one did; each type of entry says which"""
+  realm: Realm
+}
+
+"""The siege of a fortress started or ended"""
+type FortressSiegeLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """Realm that attacked, when it started; realm that won, when it ended"""
+  realm: Realm
+
+  """The fortress sieged"""
+  fortress: Fortress
+
+  """Realm that defended the fortress"""
+  defendingRealm: Realm
+}
+
+"""A realm took a keep by killing its lord"""
+type KeepCapturedLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """Realm that took the keep"""
+  realm: Realm
+
+  """The keep taken"""
+  keep: Keep
+
+  """The guild that had claimed the keep and lost it; null if none had"""
+  lostByGuild: Guild
+}
+
+"""A live event started or ended"""
+type LiveEventLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """No realm"""
+  realm: Realm
+
+  """
+  Id of the live event, which is there even if the live event no longer is
+  """
+  liveEventId: ID!
+
+  """The live event, if it is still there"""
+  liveEvent: LiveEvent
+}
+
+"""
+A scenario started or ended. Both are logged when it ends, so its start can appear after newer entries
+"""
+type ScenarioLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """Realm that won, when it ended; none for a draw"""
+  realm: Realm
+
+  """The scenario played"""
+  scenario: Scenario
+
+  """The match's record with its scoreboard, if it was recorded"""
+  scenarioRecord: ScenarioRecord
+
+  """Queue the match was made from"""
+  queueType: ScenarioQueueType
+
+  """Tier the match was played in"""
+  tier: Byte
+
+  """Order's points at the end; null when it started"""
+  pointsOrder: UnsignedInt
+
+  """Destruction's points at the end; null when it started"""
+  pointsDestruction: UnsignedInt
+
+  """Whether a team surrendered; null when it started"""
+  wasSurrender: Boolean
+}
+
+"""A Zandri expedition started or ended"""
+type ZandriExpeditionLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """Realm that won, when it ended; none if it closed without a winner"""
+  realm: Realm
+
+  """When the expedition started, the same in its start and end entries"""
+  expeditionStart: DateTime
+
+  """Order's points at the end; null when it started"""
+  pointsOrder: UnsignedInt
+
+  """Destruction's points at the end; null when it started"""
+  pointsDestruction: UnsignedInt
+}
+
+"""
+An RvR zone locked or opened for capture. A pairing that locks or opens as a whole (tiers 1 to 3) has an entry for each of its zones
+"""
+type ZoneLogEntry implements EventLogEntry {
+  """Unique identifier of the entry"""
+  id: ID!
+
+  """When it happened"""
+  time: DateTime!
+
+  """What happened"""
+  type: EventLogType!
+
+  """Zone it happened in, if it happened in one"""
+  zone: Zone
+
+  """
+  Realm that won the zone, when it locked; none for a draw or when it opened
+  """
+  realm: Realm
+
+  """Tier of the campaign the zone is in"""
+  tier: Byte
+
+  """Region the zone's battlefront is in"""
+  regionId: ID
+}
+
 interface Event {
   name: String!
   startTime: DateTime!
@@ -1977,6 +2573,30 @@ type FallKillDamage implements KillDamageSource {
 
   """Damage amount"""
   damageAmount: UnsignedInt!
+}
+
+input ActiveCharacterHourFilterInput {
+  and: [ActiveCharacterHourFilterInput!]
+  or: [ActiveCharacterHourFilterInput!]
+
+  """Character Id"""
+  characterId: IdOperationFilterInput
+
+  """Career"""
+  career: CareerLineOperationFilterInput
+
+  """Realm of the career"""
+  realm: CareerRealmOperationFilterInput
+
+  """Level during the hour"""
+  level: UnsignedByteOperationFilterInput
+}
+
+input CareerRealmOperationFilterInput {
+  eq: Realm
+  neq: Realm
+  in: [Realm!]
+  nin: [Realm!]
 }
 
 input CharacterFilterInput {
@@ -1996,6 +2616,48 @@ input CharacterFilterInput {
   renownRank: UnsignedByteOperationFilterInput
 }
 
+"""Filters of a character's influence in chapters"""
+input CharacterInfluenceFilterInput {
+  and: [CharacterInfluenceFilterInput!]
+  or: [CharacterInfluenceFilterInput!]
+
+  """Id of the chapter"""
+  chapterId: IdOperationFilterInput
+
+  """The character"""
+  character: CharacterFilterInput
+
+  """Influence gained in the chapter"""
+  influence: UnsignedIntOperationFilterInput
+
+  """Whether the first reward is claimed"""
+  tier1Claimed: BooleanOperationFilterInput
+
+  """Whether the second reward is claimed"""
+  tier2Claimed: BooleanOperationFilterInput
+
+  """Whether the third reward is claimed"""
+  tier3Claimed: BooleanOperationFilterInput
+}
+
+"""Filters of a character's quests"""
+input CharacterQuestFilterInput {
+  and: [CharacterQuestFilterInput!]
+  or: [CharacterQuestFilterInput!]
+
+  """Id of the quest"""
+  questId: IdOperationFilterInput
+
+  """The character"""
+  character: CharacterFilterInput
+
+  """Whether the character has handed the quest in"""
+  done: BooleanOperationFilterInput
+
+  """When the character handed the quest in"""
+  completedAt: DateTimeOperationFilterInput
+}
+
 input CharacterRatingFilterInput {
   and: [CharacterRatingFilterInput!]
   or: [CharacterRatingFilterInput!]
@@ -2013,14 +2675,40 @@ input CreatureFilterInput {
   """Name"""
   name: StringOperationFilterInput
 
-  """Title"""
-  title: NullableOfCreatureTitleOperationFilterInput
+  """Title shown under the creature's name"""
+  title: StringOperationFilterInput
 
   """Realm"""
   realm: RealmsOperationFilterInput
 
   """Zones"""
   zones: ListIdOperationFilterInput
+
+  """War Journal entry (chapter) the creature is part of; null for none"""
+  warJournalEntryId: IdOperationFilterInput
+
+  """Tome of Knowledge Noteworthy Person the creature is; null for none"""
+  noteworthyPersonId: IdOperationFilterInput
+}
+
+input EventLogEntryFilterInput {
+  and: [EventLogEntryFilterInput!]
+  or: [EventLogEntryFilterInput!]
+
+  """When it happened"""
+  time: DateTimeOperationFilterInput
+
+  """What happened"""
+  type: EventLogTypeOperationFilterInput
+
+  """Zone it happened in"""
+  zoneId: IdOperationFilterInput
+
+  """Realm that did it or won"""
+  realm: NullableOfRealmsOperationFilterInput
+
+  """Instance of the scenario it is about"""
+  instanceId: IdOperationFilterInput
 }
 
 input GameObjectProtoFilterInput {
@@ -2138,6 +2826,25 @@ input ItemFilterInput {
 
   """Number of talisman slots"""
   talismanSlots: UnsignedByteOperationFilterInput
+
+  """
+  Stats, for example stats: { some: { stat: { eq: STRENGTH } } }; items with several stats with and: [{ stats: ... }, { stats: ... }]
+  """
+  stats: ListFilterInputTypeOfItemStatFilterInput
+}
+
+input ItemStatFilterInput {
+  and: [ItemStatFilterInput!]
+  or: [ItemStatFilterInput!]
+
+  """Stat the item modifies"""
+  stat: StatsOperationFilterInput
+
+  """Amount added to the stat"""
+  value: ShortOperationFilterInput
+
+  """If the value is a percentage rather than a flat amount"""
+  percentage: BooleanOperationFilterInput
 }
 
 input KillFilterInput {
@@ -2176,6 +2883,70 @@ input KillFilterInput {
   killerCareer: CareerLineOperationFilterInput
 }
 
+input KillHourFilterInput {
+  and: [KillHourFilterInput!]
+  or: [KillHourFilterInput!]
+
+  """Career of the killer"""
+  killerCareer: CareerLineOperationFilterInput
+
+  """Realm of the killer"""
+  killerRealm: CareerRealmOperationFilterInput
+
+  """Career of the victim"""
+  victimCareer: CareerLineOperationFilterInput
+
+  """Realm of the victim"""
+  victimRealm: CareerRealmOperationFilterInput
+
+  """Whether the killer did all the damage"""
+  solo: BooleanOperationFilterInput
+}
+
+input LiveEventFilterInput {
+  and: [LiveEventFilterInput!]
+  or: [LiveEventFilterInput!]
+
+  """Live event Id"""
+  id: IdOperationFilterInput
+
+  """Name"""
+  name: StringOperationFilterInput
+
+  """What kind of live event it is, as the server runs it"""
+  kind: LiveEventKindOperationFilterInput
+
+  """When it starts"""
+  startTime: DateTimeOperationFilterInput
+
+  """When it ends"""
+  endTime: DateTimeOperationFilterInput
+}
+
+"""Filters of the items the signed-in user's characters have"""
+input OwnedItemFilterInput {
+  and: [OwnedItemFilterInput!]
+  or: [OwnedItemFilterInput!]
+
+  """The item"""
+  item: ItemFilterInput
+
+  """The character that has it"""
+  character: CharacterFilterInput
+
+  """Where the character keeps it"""
+  location: ItemLocationOperationFilterInput
+
+  """The extra bank it is in; null when it isn't in one"""
+  bank: StringOperationFilterInput
+
+  """How many there are in the stack"""
+  count: IntOperationFilterInput
+
+  """Whether it is bound to the character"""
+  bound: BooleanOperationFilterInput
+}
+
 input QuestFilterInput {
   and: [QuestFilterInput!]
   or: [QuestFilterInput!]
@@ -2203,6 +2974,9 @@ input QuestFilterInput {
 
   """Money Reward in copper coins"""
   gold: UnsignedIntOperationFilterInput
+
+  """War Journal entry (chapter) the quest is part of; null for none"""
+  warJournalEntryId: IdOperationFilterInput
 }
 
 input ScenarioRecordFilterInput {
@@ -2267,12 +3041,35 @@ input ScenarioScoreboardEntryFilterInput {
   premadeSize: UnsignedByteOperationFilterInput
 }
 
+input SkirmishScoreboardEntryFilterInput {
+  and: [SkirmishScoreboardEntryFilterInput!]
+  or: [SkirmishScoreboardEntryFilterInput!]
+
+  """Character Id"""
+  characterId: IdOperationFilterInput
+
+  """Guild Id"""
+  guildId: IdOperationFilterInput
+
+  """Realm"""
+  realm: RealmsOperationFilterInput
+
+  """Career"""
+  career: CareerLineOperationFilterInput
+
+  """Level"""
+  level: UnsignedByteOperationFilterInput
+
+  """Renown rank"""
+  renownRank: UnsignedByteOperationFilterInput
+}
+
 input TomeOfKnowledgeAchievementEntryFilterInput {
   and: [TomeOfKnowledgeAchievementEntryFilterInput!]
   or: [TomeOfKnowledgeAchievementEntryFilterInput!]
 
   """SubType"""
-  tomeAchievementSubTypeId: UnsignedIntOperationFilterInput
+  tomeAchievementSubTypeId: IdOperationFilterInput
 
   """Name"""
   description: StringOperationFilterInput
@@ -2298,6 +3095,20 @@ input TomeOfKnowledgeEntryFilterInput {
   tomeSection: NullableOfTomeSectionOperationFilterInput
 }
 
+input VendorItemFilterInput {
+  and: [VendorItemFilterInput!]
+  or: [VendorItemFilterInput!]
+
+  """The item sold"""
+  item: ItemFilterInput
+
+  """Number of the item sold per purchase"""
+  count: UnsignedShortOperationFilterInput
+
+  """Cost in copper coins"""
+  price: UnsignedIntOperationFilterInput
+}
+
 input WarJournalEntryFilterInput {
   and: [WarJournalEntryFilterInput!]
   or: [WarJournalEntryFilterInput!]
@@ -2318,8 +3129,24 @@ input WarJournalStorylineFilterInput {
   name: StringOperationFilterInput
 }
 
+"""A fortress at the end of a tier 4 campaign"""
+type Fortress {
+  """The unique identifier of the fortress"""
+  id: ID!
+
+  """The name of the fortress"""
+  name: String!
+
+  """The realm that defends the fortress"""
+  realm: Realm!
+
+  """The zone the fortress is in"""
+  zone: Zone
+}
+
 type GameObjectSpawn {
   id: ID!
+  gameObject: GameObject
 
   """Position Info"""
   position: Position!
@@ -2337,6 +3164,16 @@ type GameObject implements SearchContent {
   spawns: [GameObjectSpawn!]!
   questsStarter: [Quest!]!
   questsFinisher: [Quest!]!
+
+  """
+  The loot groups that can drop from this game object when used, from the loot tables (not from drops seen), in the order they are rolled. Groups that depend on the looter (a quest, a live event, a requirement) are included and say so
+  """
+  lootTable(
+    """
+    Include the general groups (drops for any game object in its zone), not only its own
+    """
+    includeGeneral: Boolean! = true
+  ): [LootTableGroup!]!
 }
 
 input GuildFeudFilterInput {
@@ -2373,6 +3210,15 @@ type GuildHeraldry {
   shape: Int!
 }
 
+"""A guild and the number of matching kills it took part in"""
+type GuildKillCount {
+  """Number of matching kills"""
+  count: Int!
+
+  """Guild information, null if the guild no longer exists"""
+  guild: Guild
+}
+
 type GuildMember {
   """Guild"""
   guild: Guild!
@@ -2390,6 +3236,21 @@ type GuildRank {
 
   """Rank name"""
   name: String!
+}
+
+"""A guild that fought the guild asked about, with the kills between them"""
+type GuildRival {
+  """Id of the rival guild"""
+  guildId: ID!
+
+  """The rival guild, null if it no longer exists"""
+  guild: Guild
+
+  """Members of the rival guild killed by members of the guild asked about"""
+  kills: Int!
+
+  """Members of the guild asked about killed by members of the rival guild"""
+  deaths: Int!
 }
 
 type Guild implements SearchContent {
@@ -2472,7 +3333,7 @@ type HeraldryEmblem {
   """
   Figleaf figure part the client draws for the emblem; null for one it doesn't offer
   """
-  figurePartId: Int
+  figurePartId: ID
 
   """Races the heraldry editor offers the emblem to"""
   races: [Race!]!
@@ -2494,10 +3355,21 @@ type HeraldryPattern {
   """
   Figleaf figure part the client draws for the pattern; null for one it doesn't offer
   """
-  figurePartId: Int
+  figurePartId: ID
 
   """Races the heraldry editor offers the pattern to"""
   races: [Race!]!
+}
+
+type HistogramBin {
+  """Smallest value in the bin"""
+  from: Float!
+
+  """The bin's values are below this"""
+  to: Float!
+
+  """Number of values in the bin"""
+  count: Int!
 }
 
 type Icon {
@@ -2515,6 +3387,15 @@ type Chapter implements SearchContent {
   id: ID!
   name: String
 
+  """Influence the chapter's first reward takes"""
+  tier1Influence: UnsignedInt!
+
+  """Influence the chapter's second reward takes"""
+  tier2Influence: UnsignedInt!
+
+  """Influence the chapter's third reward takes"""
+  tier3Influence: UnsignedInt!
+
   """
   Rewards for reaching the chapter's influence tiers. At each tier the player picks one of the rewards their career can use
   """
@@ -2524,6 +3405,14 @@ type Chapter implements SearchContent {
     """
     career: Career
   ): [ChapterInfluenceReward!]!
+
+  """War Journal entries the chapter's influence is earned in"""
+  warJournalEntries: [WarJournalEntry!]!
+
+  """
+  The signed-in user's characters with influence in the chapter, by name. Needs a signed-in user with the game_accounts:read and character_data:read scopes.
+  """
+  myCharacters(where: CharacterInfluenceFilterInput): [CharacterInfluence!]
 }
 
 type InstanceEncounterRunScoreboardEntry {
@@ -2624,6 +3513,43 @@ type InstanceEncounterRun {
 
   """Instance information"""
   instance: Instance!
+}
+
+"""
+How the recorded runs of an instance encounter over a period went, counted over all of them rather than a page of runs. A run is one attempt at the encounter, ending in a kill (completed) or a wipe.
+"""
+type InstanceEncounterSummary {
+  """Id of the instance"""
+  instanceId: ID!
+
+  """Id of the encounter within the instance"""
+  encounterId: ID!
+
+  """The encounter"""
+  encounter: InstanceEncounter
+
+  """Recorded runs in the period, completed or not"""
+  attempts: Int!
+
+  """Recorded runs in the period that completed the encounter"""
+  completed: Int!
+
+  """
+  Runs summarised: the completed ones, or every attempt when wipes are included
+  """
+  runs: Int!
+
+  """Summarised runs without a recorded end, left out of durationSeconds"""
+  unknownDurations: Int!
+
+  """Summarised runs without a recorded scoreboard, left out of deaths"""
+  unknownDeaths: Int!
+
+  """Duration of the summarised runs, in seconds"""
+  durationSeconds: Distribution!
+
+  """Deaths of all players in each summarised run"""
+  deaths: Distribution!
 }
 
 type InstanceEncounter {
@@ -2742,6 +3668,17 @@ type Instance implements SearchContent {
   zone: Zone!
 }
 
+"""Where a character keeps an item"""
+enum ItemLocation {
+  EQUIPPED
+  BACKPACK
+  CRAFTING
+  CURRENCY
+  QUEST
+  BANK
+  OVERFLOW
+}
+
 type ItemSetBonus {
   itemsRequired: UnsignedByte!
   bonus: ItemSetBonusValue!
@@ -2754,6 +3691,9 @@ type ItemSet implements SearchContent {
   level: UnsignedByte!
   name: String!
   items: [Item!]!
+
+  """The Old World Armory armor set this item set belongs to, if any"""
+  armorSet: ArmorSet
   bonuses: [ItemSetBonus!]!
 }
 
@@ -2809,7 +3749,7 @@ type Item implements SearchContent {
   uniqueEquipped: Boolean!
 
   """Model ID"""
-  modelId: UnsignedShort
+  modelId: ID
 
   """Whether the item can be dyed"""
   dyeable: Boolean!
@@ -2896,13 +3836,15 @@ type Item implements SearchContent {
     before: String
   ): SoldByVendorsConnection
 
-  """Vendors that trade this item"""
+  """
+  Vendors that trade this item. What they sell can be narrowed with the where filter (for example where: { item: { slot: { eq: BODY } } })
+  """
   usedToPurchase(
     """Usable by career"""
     usableByCareer: Career
 
-    """Usable by career"""
-    slot: EquipSlot
+    """Equipment slot of the item sold"""
+    slot: EquipSlot @deprecated(reason: "Use where item slot filter instead")
 
     """Returns the first _n_ elements from the list."""
     first: Int
@@ -2917,6 +3859,7 @@ type Item implements SearchContent {
     Returns the elements in the list that come before the specified cursor.
     """
     before: String
+    where: VendorItemFilterInput
   ): UsedToPurchaseConnection
 
   """Creatures that drop this item"""
@@ -2952,6 +3895,11 @@ type Item implements SearchContent {
     """
     before: String
   ): DropsFromGameObjectsConnection
+
+  """
+  Where the signed-in user's characters have the item: equipped, carried or banked, by character. Needs a signed-in user with the game_accounts:read and character_data:read scopes.
+  """
+  myItems(where: OwnedItemFilterInput): [OwnedItem!]
 }
 
 """Whether a character can use an item, and why not"""
@@ -3007,7 +3955,7 @@ type KeepMapPoint implements MapPoint & Location {
   objective: Objective
 
   """Objective whose state the pin shows"""
-  objectiveId: UnsignedShort @deprecated(reason: "Use objective instead")
+  objectiveId: ID @deprecated(reason: "Use objective instead")
 }
 
 type Keep implements SearchContent & Location {
@@ -3075,12 +4023,6 @@ type KillLeaderboardEntry {
   character: Character!
 }
 
-type KillsHeatmapPoint {
-  x: UnsignedInt!
-  y: UnsignedInt!
-  count: UnsignedInt!
-}
-
 type Kill {
   """Kill Id"""
   id: ID!
@@ -3094,7 +4036,9 @@ type Kill {
   """Scenario, null if not in a scenario"""
   scenario: Scenario
 
-  """The total renown generated from the kill, including AAO modifiers"""
+  """
+  The renown the kill was worth, shared out among the killers by damage: after the victim's recent deaths, NPC damage and the victim's renown worth, but before each killer's own modifiers, such as Against All Odds. 0 if it gave none. Kills before December 2026 have the base renown for the victim's rank and level instead, and the oldest ones 0.
+  """
   totalRenown: UnsignedInt!
 
   """Specifies the instance of a scenario this kill happened in"""
@@ -3126,6 +4070,26 @@ type Kill {
 
   """The player who landed the killing blow"""
   deathblow: Character
+}
+
+type KillsHeatmapPoint {
+  x: UnsignedInt!
+  y: UnsignedInt!
+  count: UnsignedInt!
+}
+
+type KillsPoint {
+  """Start of the hour (UTC)"""
+  hour: DateTime!
+
+  """Number of kills"""
+  total: Int!
+
+  """Number of kills made by Order characters"""
+  order: Int!
+
+  """Number of kills made by Destruction characters"""
+  destruction: Int!
 }
 
 """A landmark's pin on a zone's map"""
@@ -3171,6 +4135,9 @@ type LandmarkMapPoint implements MapPoint & Location & SearchContent {
 
   """War Journal glyphs the landmark needs"""
   glyphs: [UnsignedShort!]!
+
+  """Description of the landmark; null for none"""
+  description: String
 }
 
 type LiveEvent implements Event & SearchContent {
@@ -3178,6 +4145,9 @@ type LiveEvent implements Event & SearchContent {
   startTime: DateTime!
   endTime: DateTime!
   name: String!
+
+  """What kind of live event it is, as the server runs it"""
+  kind: LiveEventKind!
 }
 
 interface Location {
@@ -3186,6 +4156,85 @@ interface Location {
 
   """Position"""
   position: Position!
+}
+
+"""
+A loot group that can drop from a creature or game object. When it is looted, the group is rolled dropCount times plus 0 to dropCountRandomExtra more; each roll drops one of its items with the group's drop chance.
+"""
+type LootTableGroup {
+  id: ID!
+
+  """How the items are got"""
+  event: LootTableEvent!
+
+  """
+  True if the group is for this creature, one of its creature groups or this game object; false if it drops from any that its rank, level and zone allow
+  """
+  specific: Boolean!
+
+  """Chance (0-1) that a roll drops an item"""
+  dropChance: Float!
+
+  """Number of rolls"""
+  dropCount: Int!
+
+  """Up to this many more rolls, picked evenly from 0"""
+  dropCountRandomExtra: Int!
+
+  """
+  When the group applies to the looter (it is rolled, whether or not it drops anything), the groups after it in the list aren't rolled
+  """
+  exclusive: Boolean!
+
+  """
+  Each item it drops is given to every member of the looter's group nearby who can use it
+  """
+  grantedToWholeGroup: Boolean!
+
+  """The group drops only for looters with this quest active"""
+  requiredQuest: Quest
+
+  """The group drops only for looters on this quest objective"""
+  requiredQuestObjectiveId: ID
+
+  """The group drops only while this live event runs"""
+  liveEvent: LiveEvent
+
+  """The group drops only for looters who meet a further requirement"""
+  hasRequirement: Boolean!
+
+  """The items it can drop here, most likely first"""
+  items: [LootTableItem!]!
+}
+
+"""An item a loot group can drop"""
+type LootTableItem {
+  item: Item!
+
+  """
+  Weight of the item when the group picks one of the items for the looted unit's level
+  """
+  weight: Float!
+
+  """
+  Lowest level (capped at the level cap) of the looted unit the item drops from
+  """
+  minLevel: UnsignedByte!
+
+  """
+  Highest level (capped at the level cap) of the looted unit the item drops from
+  """
+  maxLevel: UnsignedByte!
+
+  """
+  Chance (0-1) that the item is the one picked when a roll of the group drops something, averaged over the levels the creature can have
+  """
+  chance: Float!
+
+  """
+  Chance (0-1) that a roll of the group gives this item: the group's drop chance times the item's chance. The looter's loot chance bonuses aren't included
+  """
+  dropChance: Float!
 }
 
 """
@@ -3221,6 +4270,27 @@ type MapSetup {
   nwCornerY: Int!
 }
 
+"""An entry of the Tome of Knowledge's Noteworthy Persons"""
+type NoteworthyPerson {
+  """Id of the entry"""
+  id: ID!
+
+  """Name of the person"""
+  name: String
+
+  """Text of the entry"""
+  text: String
+
+  """Realm shown the entry; NEUTRAL is both"""
+  realm: Realm!
+
+  """Zone the entry is listed under; null for none"""
+  zone: Zone
+
+  """Creatures that are the person"""
+  creatures: [Creature!]!
+}
+
 """
 An objective of any kind: battlefield, keep, city or scenario (the objectives table)
 """
@@ -3250,6 +4320,131 @@ type Objective {
   isCity: Boolean!
 }
 
+"""
+One of the signed-in user's characters, with what only its owner may see
+"""
+type OwnedCharacter {
+  """The character as anyone may see it"""
+  character: Character!
+
+  """Money carried, in brass: 100 brass is a silver, 100 silver a gold"""
+  money: UnsignedInt!
+
+  """Time played, in seconds"""
+  playedTime: UnsignedInt!
+
+  """Experience gained towards the next level"""
+  xp: UnsignedInt!
+
+  """Experience the current level takes to the next; null at the last level"""
+  xpForLevel: UnsignedInt
+
+  """
+  Rested experience: experience the character gains doubled, up to this much
+  """
+  restXp: UnsignedInt!
+
+  """Renown gained towards the next renown rank"""
+  renown: UnsignedInt!
+
+  """
+  Renown the current renown rank takes to the next; null at the last rank
+  """
+  renownForRank: UnsignedInt
+
+  """Slots in the backpack, those bought included"""
+  backpackSlots: Int!
+
+  """Slots in the bank, those bought included"""
+  bankSlots: Int!
+
+  """When the character last entered the world; null if it never has"""
+  lastLoggedIn: DateTime
+
+  """Whether the character is in the world now"""
+  online: Boolean!
+
+  """Influence gained in each chapter the character has any, by chapter"""
+  influences(where: CharacterInfluenceFilterInput): [CharacterInfluence!]!
+
+  """
+  Tome of Knowledge entries the character has unlocked, by id; an unlock of an entry no longer in the world data is left out
+  """
+  tomeUnlocks(
+    """Returns the first _n_ elements from the list."""
+    first: Int
+
+    """Returns the elements in the list that come after the specified cursor."""
+    after: String
+
+    """Returns the last _n_ elements from the list."""
+    last: Int
+
+    """
+    Returns the elements in the list that come before the specified cursor.
+    """
+    before: String
+    where: TomeOfKnowledgeEntryFilterInput
+  ): TomeUnlocksConnection
+
+  """
+  The character's quests: those it is on by quest, then those it handed in, latest first
+  """
+  quests(where: CharacterQuestFilterInput): [CharacterQuest!]!
+
+  """
+  The character's progress in the live events it has taken part in since they last started, latest first; live events that aren't enabled or are hidden are left out
+  """
+  liveEvents: [CharacterLiveEvent!]!
+
+  """The character's items, equipped, carried and banked, by name"""
+  items(where: OwnedItemFilterInput): [OwnedItem!]!
+}
+
+"""An item one of the signed-in user's characters has, and where it is"""
+type OwnedItem {
+  """The character that has it"""
+  character: Character!
+
+  """Where the character keeps it"""
+  location: ItemLocation!
+
+  """
+  For an item in one of the character's extra banks, that bank's name; null otherwise
+  """
+  bank: String
+
+  """Its slot there, from 0 (for an equipped item, its equipment slot)"""
+  slot: Int!
+
+  """The slot it is equipped in; null when it isn't equipped"""
+  equipSlot: EquipSlot
+
+  """How many there are in the stack"""
+  count: Int!
+
+  """Whether it is bound to the character"""
+  bound: Boolean!
+  item: Item!
+
+  """Talismans slotted in it"""
+  talismans: [Item!]!
+
+  """Primary dye applied to it; null when undyed"""
+  primaryDye: Dye
+
+  """Secondary dye applied to it; null when undyed"""
+  secondaryDye: Dye
+}
+
+type Percentile {
+  """Fraction of the sample, from 0 to 1"""
+  at: Float!
+
+  """The value below which that fraction of the sample lies"""
+  value: Float!
+}
+
 input PlayerFeudFilterInput {
   player1Id: ID!
   player2Id: ID!
@@ -3269,7 +4464,7 @@ type PlayerKillDamage implements KillDamageSource {
 
 type Position {
   """ZoneId"""
-  zoneId: UnsignedShort!
+  zoneId: ID!
 
   """Zone X position"""
   x: UnsignedShort!
@@ -3434,18 +4629,26 @@ type Quest implements SearchContent {
   """Objectives"""
   objectives: [QuestObjective!]!
 
+  """War Journal entry (chapter) the quest is part of; null for none"""
+  warJournalEntry: WarJournalEntry
+
   """Creatures starting quest"""
   starterCreatures: [Creature!]!
+
+  """
+  The signed-in user's characters that are on the quest or have handed it in, by name. Needs a signed-in user with the game_accounts:read and character_data:read scopes.
+  """
+  myCharacters(where: CharacterQuestFilterInput): [CharacterQuest!]
 }
 
 type RankedLeaderboardCharacter {
   """Rating type"""
   ratingType: RankedLeaderboardRatingType!
 
-  """Season ID"""
-  seasonId: UnsignedShort!
+  """Season ID, or the month's (RankedMonth) on a DEATHMATCH board"""
+  seasonId: ID!
 
-  """Rank"""
+  """Rank; 0 while not ranked yet"""
   rank: UnsignedInt!
 
   """Rating"""
@@ -3463,13 +4666,42 @@ type RankedLeaderboardCharacter {
   """Losses"""
   losses: UnsignedInt!
 
-  """Matches needed"""
+  """Matches still to play to be ranked (0 once ranked)"""
   matchesNeeded: UnsignedInt!
+
+  """Matches played on the board"""
+  matches: UnsignedInt!
 
   """Rank within career"""
   careerRank: UnsignedInt!
   guild: Guild
   character: Character!
+}
+
+"""
+A calendar month (UTC) of the Deathmatch leaderboard, ranked by the perpetual Deathmatch rating among the characters with 5 ranked matches that month
+"""
+type RankedMonth {
+  """Month ID"""
+  id: ID!
+
+  """
+  The month's name, as "December 2026"
+  """
+  name: String!
+  start: DateTime!
+  end: DateTime!
+
+  """Whether this is the month in progress, whose ratings still change"""
+  current: Boolean!
+
+  """The ranked matches a character plays in the month to be ranked"""
+  minimumMatches: Int!
+
+  """
+  The month's top 20 characters, by rank; the others are only shown to their own players (me.rankedLeaderboard)
+  """
+  leaderboard: [RankedLeaderboardCharacter!]!
 }
 
 type RankedSeason {
@@ -3483,6 +4715,10 @@ type RankedSeason {
   mainSeason: Boolean!
   start: DateTime!
   end: DateTime!
+
+  """
+  The board's top 20 characters, by rank; the others are only shown to their own players (me.rankedLeaderboard)
+  """
   leaderboard(
     """Leaderboard Type"""
     type: RankedLeaderboardRatingType!
@@ -3502,6 +4738,15 @@ type RankedSeason {
     before: String
     where: CharacterSeasonStatsFilterInput
   ): LeaderboardConnection
+}
+
+"""A teammate and how many of a character's scenarios they were in"""
+type ScenarioAlly {
+  """Number of the scenarios"""
+  count: Int!
+
+  """Character information, null if the character no longer exists"""
+  character: Character
 }
 
 type ScenarioRecord {
@@ -3648,6 +4893,20 @@ type ScenarioScoreboardEntry {
   guild: Guild
 }
 
+"""
+A score on a scenario's scoreboard, as a character's side and the enemy had it
+"""
+type ScenarioSide {
+  """The character's side added up, them included"""
+  teamTotal: Long!
+
+  """The most of the character's teammates, them left out"""
+  teamBest: Long!
+
+  """The most on the other side"""
+  enemyBest: Long!
+}
+
 type Scenario implements SearchContent {
   """The unique id of the scenario"""
   id: ID!
@@ -3704,6 +4963,11 @@ input SkirmishFilterInput {
 
   """Total number of players destruction"""
   numberOfPlayersDestruction: IntOperationFilterInput
+
+  """
+  Scoreboard entries, for example scoreboardEntries: { some: { characterId: { eq: 1 } } }
+  """
+  scoreboardEntries: ListFilterInputTypeOfSkirmishScoreboardEntryFilterInput
 }
 
 """Damage dealt by a player in a skirmish"""
@@ -3793,6 +5057,51 @@ type SkirmishScoreboardEntry {
 
   """Guild at the time of the scenario"""
   guild: Guild
+}
+
+"""One character's skirmish scoreboard entries added up"""
+type SkirmishScoreboardTotals {
+  """Number of skirmishes the character has an entry in"""
+  skirmishes: Int!
+
+  """Kills"""
+  kills: Long!
+
+  """Death blows"""
+  deathBlows: Long!
+
+  """Deaths"""
+  deaths: Long!
+
+  """Damage"""
+  damage: Long!
+
+  """Healing"""
+  healing: Long!
+
+  """Healing of self"""
+  healingSelf: Long!
+
+  """Healing of others"""
+  healingOthers: Long!
+
+  """Damage prevented"""
+  protection: Long!
+
+  """Protection of self"""
+  protectionSelf: Long!
+
+  """Protection of others"""
+  protectionOthers: Long!
+
+  """Damage received"""
+  damageReceived: Long!
+
+  """Healing received"""
+  healingReceived: Long!
+
+  """Resurrections"""
+  resurrectionsDone: Long!
 }
 
 type SkirmishTopGuild {
@@ -3916,7 +5225,7 @@ input CreatureSortInput {
   id: SortEnumType
   name: SortEnumType
 
-  """Title"""
+  """Title shown under the creature's name"""
   title: SortEnumType
 
   """Realm"""
@@ -4120,6 +5429,11 @@ type TomeOfKnowledgeEntry implements SearchContent {
   description: String!
   xp: UnsignedInt!
   realm: Realm!
+
+  """
+  The signed-in user's characters that have unlocked it, by name. Needs a signed-in user with the game_accounts:read and character_data:read scopes.
+  """
+  myCharacters(where: CharacterFilterInput): [Character!]
 }
 
 input UnsignedIntOperationFilterInputType {
@@ -4200,6 +5514,135 @@ type Victim {
   guild: Guild
 }
 
+"""One of the signed-in user's game accounts"""
+type GameAccount {
+  """
+  The name the user signs in to the game with, when their account gives it
+  """
+  name: String
+
+  """The account's characters, by name"""
+  characters: [Character!]!
+}
+
+"""The signed-in user"""
+type Viewer {
+  """
+  The characters of all the user's game accounts on this server, in one list by name
+  """
+  characters: [Character!]!
+
+  """
+  The user's game accounts on this server, in the order their account lists them, each with its characters by name
+  """
+  gameAccounts: [GameAccount!]!
+
+  """
+  The entries of the user's characters on a leaderboard, by rank, ranked or not: a month's Deathmatch board (this month's without an id), or a ranked season's board by its type. Its other entries are shown only if in its top ranks.
+  """
+  rankedLeaderboard(
+    """Month Id, or a season's with a season's type"""
+    id: ID
+
+    """Leaderboard Type"""
+    type: RankedLeaderboardRatingType! = DEATHMATCH
+  ): [RankedLeaderboardCharacter!]!
+
+  """
+  One of the user's characters, with what only its owner may see; null if it isn't theirs. Needs the character_data:read scope too.
+  """
+  character(
+    """Character Id"""
+    id: ID!
+  ): OwnedCharacter
+
+  """
+  The items of all the user's characters, equipped, carried and banked, by name. Needs the character_data:read scope too.
+  """
+  items(where: OwnedItemFilterInput): [OwnedItem!]!
+}
+
+"""Tasks in a War Journal activity"""
+type WarJournalActivityTask {
+  name: String!
+  text: String!
+
+  """
+  Stage (node index) of the activity's objective the task stands for; null for none
+  """
+  stage: Int
+}
+
+"""Activities in a War Journal entry"""
+type WarJournalActivity {
+  id: ID!
+
+  """Name of the activity"""
+  name: String!
+  text: String!
+  activityType: String!
+  tasks: [WarJournalActivityTask!]!
+
+  """
+  Objective the activity is: a public quest's (the public quest has the same id) or a battlefield objective; null for none
+  """
+  objective: Objective
+
+  """Scenario the activity is; null for none"""
+  scenario: Scenario
+
+  """
+  Map point the activity is: a landmark, chapter or war camp pin; null for none
+  """
+  mapPoint: MapPoint
+  zone: Zone
+}
+
+"""Entries in the War Journal"""
+type WarJournalEntry implements SearchContent {
+  id: ID!
+  name: String!
+  npcName: String
+  title: String
+  shortTitle: String
+  text: String
+  locationText: String
+  isRvR: Boolean!
+  storyline: WarJournalStoryline!
+  zone: Zone
+  area: ZoneArea
+  activities: [WarJournalActivity!]!
+
+  """Creatures npcName names, in order"""
+  npcs: [Creature!]!
+
+  """Creatures that are part of the entry (chapter)"""
+  creatures: [Creature!]!
+
+  """Quests that are part of the entry (chapter)"""
+  quests: [Quest!]!
+
+  """
+  Rewards for reaching the chapter's influence tiers. At each tier the player picks one of the rewards their career can use
+  """
+  influenceRewards(
+    """
+    Only the rewards offered to this career, the ones it can use, as the game offers them
+    """
+    career: Career
+  ): [ChapterInfluenceReward!]!
+}
+
+"""Storylines in the War Journal"""
+type WarJournalStoryline implements SearchContent {
+  id: ID!
+
+  """Name of the storyline"""
+  name: String!
+  summary: String!
+  entries: [WarJournalEntry!]!
+}
+
 """A war camp's pin on a zone's map"""
 type WarcampMapPoint implements MapPoint & Location & SearchContent {
   """Unique identifier of the map point"""
@@ -4245,60 +5688,6 @@ type WarcampMapPoint implements MapPoint & Location & SearchContent {
   services: [HubService!]!
 }
 
-"""Tasks in a War Journal activity"""
-type WarJournalActivityTask {
-  name: String!
-  text: String!
-}
-
-"""Activities in a War Journal entry"""
-type WarJournalActivity {
-  id: ID!
-
-  """Name of the activity"""
-  name: String!
-  text: String!
-  activityType: String!
-  tasks: [WarJournalActivityTask!]!
-  zone: Zone
-}
-
-"""Entries in the War Journal"""
-type WarJournalEntry implements SearchContent {
-  id: ID!
-  name: String!
-  npcName: String
-  title: String
-  shortTitle: String
-  text: String
-  locationText: String
-  isRvR: Boolean!
-  storyline: WarJournalStoryline!
-  zone: Zone
-  area: ZoneArea
-  activities: [WarJournalActivity!]!
-
-  """
-  Rewards for reaching the chapter's influence tiers. At each tier the player picks one of the rewards their career can use
-  """
-  influenceRewards(
-    """
-    Only the rewards offered to this career, the ones it can use, as the game offers them
-    """
-    career: Career
-  ): [ChapterInfluenceReward!]!
-}
-
-"""Storylines in the War Journal"""
-type WarJournalStoryline implements SearchContent {
-  id: ID!
-
-  """Name of the storyline"""
-  name: String!
-  summary: String!
-  entries: [WarJournalEntry!]!
-}
-
 type ZandriExpeditionEvent implements Event {
   name: String!
   startTime: DateTime!
@@ -4317,6 +5706,18 @@ type ZoneArea {
 
   """The map setup of the zone area"""
   mapSetup: MapSetup
+}
+
+"""A zone and the number of matching kills in it"""
+type ZoneKillCount {
+  """Zone Id"""
+  zoneId: ID!
+
+  """Number of matching kills"""
+  count: Int!
+
+  """Zone information"""
+  zone: Zone
 }
 
 """A zone transition on a zone's map; its name is the text the map shows"""
@@ -4358,6 +5759,9 @@ type Zone implements SearchContent {
   """Creatures in the zone"""
   creatureSpawns: [CreatureSpawn!]!
 
+  """Game objects in the zone"""
+  gameObjectSpawns: [GameObjectSpawn!]!
+
   """Locations in the zone"""
   locations: [Location!]!
 
@@ -4367,6 +5771,18 @@ type Zone implements SearchContent {
   mapPoints: [MapPoint!]!
 }
 
+"""Defines when a policy shall be executed."""
+enum ApplyPolicy {
+  """Before the resolver was executed."""
+  BEFORE_RESOLVER
+
+  """After the resolver was executed."""
+  AFTER_RESOLVER
+
+  """The policy is applied in the validation step before the execution."""
+  VALIDATION
+}
+
 """
 The `DateTime` scalar type represents a date and time with time zone offset information.
 """
@@ -4374,6 +5790,9 @@ scalar DateTime @specifiedBy(url: "https://scalars.graphql.org/chillicream/date-
 
 """The `Byte` scalar type represents a signed 8-bit integer."""
 scalar Byte @specifiedBy(url: "https://scalars.graphql.org/chillicream/byte.html")
+
+"""The `UnsignedByte` scalar type represents an unsigned 8-bit integer."""
+scalar UnsignedByte @specifiedBy(url: "https://scalars.graphql.org/chillicream/unsigned-byte.html")
 
 """A connection to a list of items."""
 type CharacterRatingsConnection {
@@ -4415,6 +5834,21 @@ type CreaturesConnection {
 
   """A flattened list of the nodes."""
   nodes: [Creature!]
+
+  """Identifies the total count of items in the connection."""
+  totalCount: Int!
+}
+
+"""A connection to a list of items."""
+type EventLogConnection {
+  """Information to aid in pagination."""
+  pageInfo: PageInfo!
+
+  """A list of edges."""
+  edges: [EventLogEdge!]
+
+  """A flattened list of the nodes."""
+  nodes: [EventLogEntry!]
 
   """Identifies the total count of items in the connection."""
   totalCount: Int!
@@ -4565,6 +5999,59 @@ type KillsConnection {
 
   """Identifies the total count of items in the connection."""
   totalCount: Int!
+
+  """
+  The characters killed most often among the matching kills. Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  topVictims(
+    """Number of entries to return, at most 50"""
+    first: Int! = 5
+  ): [CharacterKillCount!]
+
+  """
+  The characters who took part in the most matching kills, with the killing blow or an assist, counted once per kill. Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  topAttackers(
+    """Number of entries to return, at most 50"""
+    first: Int! = 5
+  ): [CharacterKillCount!]
+
+  """
+  The careers killed most often among the matching kills. Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  topVictimCareers(
+    """Number of entries to return, at most 50"""
+    first: Int! = 5
+  ): [CareerKillCount!]
+
+  """
+  The careers of the characters who took part in the most matching kills, with the killing blow or an assist. A kill counts once for each attacker, so two attackers of one career count it twice. Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  topAttackerCareers(
+    """Number of entries to return, at most 50"""
+    first: Int! = 5
+  ): [CareerKillCount!]
+
+  """
+  The guilds of the characters killed most often among the matching kills, leaving out victims without a guild. Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  topVictimGuilds(
+    """Number of entries to return, at most 50"""
+    first: Int! = 5
+  ): [GuildKillCount!]
+
+  """
+  The zones with the most matching kills. Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  topZones(
+    """Number of entries to return, at most 50"""
+    first: Int! = 5
+  ): [ZoneKillCount!]
+
+  """
+  The number of matching kills in each hour of the week, in UTC: 168 counts, where index `day * 24 + hour` holds day 0 (Sunday) to 6 (Saturday). Null unless the filter limits the kills to one killer or victim character or guild, or with `in` to at most 100 of them.
+  """
+  hourOfWeekHistogram: [Int!]
 }
 
 """The `Long` scalar type represents a signed 64-bit integer."""
@@ -4667,6 +6154,11 @@ type SkirmishesConnection {
 
   """Identifies the total count of items in the connection."""
   totalCount: Int!
+
+  """
+  The scoreboard entries of the character given as `characterId`, added up across all matching skirmishes. Null without `characterId`.
+  """
+  characterScoreboardTotals: SkirmishScoreboardTotals @deprecated(reason: "Use Character.skirmishTotals instead")
 }
 
 """A connection to a list of items."""
@@ -4699,9 +6191,6 @@ type TomeOfKnowledgeEntriesConnection {
   totalCount: Int!
 }
 
-"""The `UnsignedByte` scalar type represents an unsigned 8-bit integer."""
-scalar UnsignedByte @specifiedBy(url: "https://scalars.graphql.org/chillicream/unsigned-byte.html")
-
 """A connection to a list of items."""
 type VendorItemsConnection {
   """Information to aid in pagination."""
@@ -4717,19 +6206,11 @@ type VendorItemsConnection {
   totalCount: Int!
 }
 
-input StringOperationFilterInput {
-  and: [StringOperationFilterInput!]
-  or: [StringOperationFilterInput!]
-  eq: String
-  neq: String
-  contains: String
-  ncontains: String
-  in: [String]
-  nin: [String]
-  startsWith: String
-  nstartsWith: String
-  endsWith: String
-  nendsWith: String
+input IdOperationFilterInput {
+  eq: ID
+  neq: ID
+  in: [ID]
+  nin: [ID]
 }
 
 input CareerLineOperationFilterInput {
@@ -4754,11 +6235,54 @@ input UnsignedByteOperationFilterInput {
   nlte: UnsignedByte
 }
 
-input IdOperationFilterInput {
-  eq: ID
-  neq: ID
-  in: [ID]
-  nin: [ID]
+input StringOperationFilterInput {
+  and: [StringOperationFilterInput!]
+  or: [StringOperationFilterInput!]
+  eq: String
+  neq: String
+  contains: String
+  ncontains: String
+  in: [String]
+  nin: [String]
+  startsWith: String
+  nstartsWith: String
+  endsWith: String
+  nendsWith: String
+}
+
+input UnsignedIntOperationFilterInput {
+  eq: UnsignedInt
+  neq: UnsignedInt
+  in: [UnsignedInt]
+  nin: [UnsignedInt]
+  gt: UnsignedInt
+  ngt: UnsignedInt
+  gte: UnsignedInt
+  ngte: UnsignedInt
+  lt: UnsignedInt
+  nlt: UnsignedInt
+  lte: UnsignedInt
+  nlte: UnsignedInt
+}
+
+input BooleanOperationFilterInput {
+  eq: Boolean
+  neq: Boolean
+}
+
+input DateTimeOperationFilterInput {
+  eq: DateTime
+  neq: DateTime
+  in: [DateTime]
+  nin: [DateTime]
+  gt: DateTime
+  ngt: DateTime
+  gte: DateTime
+  ngte: DateTime
+  lt: DateTime
+  nlt: DateTime
+  lte: DateTime
+  nlte: DateTime
 }
 
 input RatingTypeOperationFilterInput {
@@ -4783,13 +6307,6 @@ input FloatOperationFilterInput {
   nlte: Float
 }
 
-input NullableOfCreatureTitleOperationFilterInput {
-  eq: CreatureTitle
-  neq: CreatureTitle
-  in: [CreatureTitle]
-  nin: [CreatureTitle]
-}
-
 input RealmsOperationFilterInput {
   eq: Realm
   neq: Realm
@@ -4804,24 +6321,18 @@ input ListIdOperationFilterInput {
   any: Boolean
 }
 
-input DateTimeOperationFilterInput {
-  eq: DateTime
-  neq: DateTime
-  in: [DateTime]
-  nin: [DateTime]
-  gt: DateTime
-  ngt: DateTime
-  gte: DateTime
-  ngte: DateTime
-  lt: DateTime
-  nlt: DateTime
-  lte: DateTime
-  nlte: DateTime
+input EventLogTypeOperationFilterInput {
+  eq: EventLogType
+  neq: EventLogType
+  in: [EventLogType!]
+  nin: [EventLogType!]
 }
 
-input BooleanOperationFilterInput {
-  eq: Boolean
-  neq: Boolean
+input NullableOfRealmsOperationFilterInput {
+  eq: Realm
+  neq: Realm
+  in: [Realm]
+  nin: [Realm]
 }
 
 input IntOperationFilterInput {
@@ -4852,21 +6363,6 @@ input LongOperationFilterInput {
   nlt: Long
   lte: Long
   nlte: Long
-}
-
-input UnsignedIntOperationFilterInput {
-  eq: UnsignedInt
-  neq: UnsignedInt
-  in: [UnsignedInt]
-  nin: [UnsignedInt]
-  gt: UnsignedInt
-  ngt: UnsignedInt
-  gte: UnsignedInt
-  ngte: UnsignedInt
-  lt: UnsignedInt
-  nlt: UnsignedInt
-  lte: UnsignedInt
-  nlte: UnsignedInt
 }
 
 input ItemTypeOperationFilterInput {
@@ -4903,6 +6399,49 @@ input UnsignedShortOperationFilterInput {
   nlt: UnsignedShort
   lte: UnsignedShort
   nlte: UnsignedShort
+}
+
+input ListFilterInputTypeOfItemStatFilterInput {
+  all: ItemStatFilterInput
+  none: ItemStatFilterInput
+  some: ItemStatFilterInput
+  any: Boolean
+}
+
+input StatsOperationFilterInput {
+  eq: Stat
+  neq: Stat
+  in: [Stat!]
+  nin: [Stat!]
+}
+
+input ShortOperationFilterInput {
+  eq: Short
+  neq: Short
+  in: [Short]
+  nin: [Short]
+  gt: Short
+  ngt: Short
+  gte: Short
+  ngte: Short
+  lt: Short
+  nlt: Short
+  lte: Short
+  nlte: Short
+}
+
+input LiveEventKindOperationFilterInput {
+  eq: LiveEventKind
+  neq: LiveEventKind
+  in: [LiveEventKind!]
+  nin: [LiveEventKind!]
+}
+
+input ItemLocationOperationFilterInput {
+  eq: ItemLocation
+  neq: ItemLocation
+  in: [ItemLocation!]
+  nin: [ItemLocation!]
 }
 
 input QuestTypeFlagsFlagsInput {
@@ -5129,6 +6668,21 @@ type DropsFromGameObjectsConnection {
   totalCount: Int!
 }
 
+"""A connection to a list of items."""
+type TomeUnlocksConnection {
+  """Information to aid in pagination."""
+  pageInfo: PageInfo!
+
+  """A list of edges."""
+  edges: [TomeUnlocksEdge!]
+
+  """A flattened list of the nodes."""
+  nodes: [TomeOfKnowledgeEntry!]
+
+  """Identifies the total count of items in the connection."""
+  totalCount: Int!
+}
+
 input CharacterSeasonStatsFilterInput {
   and: [CharacterSeasonStatsFilterInput!]
   or: [CharacterSeasonStatsFilterInput!]
@@ -5144,6 +6698,13 @@ type LeaderboardConnection {
 
   """A flattened list of the nodes."""
   nodes: [RankedLeaderboardCharacter!]
+}
+
+input ListFilterInputTypeOfSkirmishScoreboardEntryFilterInput {
+  all: SkirmishScoreboardEntryFilterInput
+  none: SkirmishScoreboardEntryFilterInput
+  some: SkirmishScoreboardEntryFilterInput
+  any: Boolean
 }
 
 """A connection to a list of items."""
@@ -5210,6 +6771,15 @@ type CreaturesEdge {
 
   """The item at the end of the edge."""
   node: Creature!
+}
+
+"""An edge in a connection."""
+type EventLogEdge {
+  """A cursor for use in pagination."""
+  cursor: String!
+
+  """The item at the end of the edge."""
+  node: EventLogEntry!
 }
 
 """An edge in a connection."""
@@ -5338,6 +6908,9 @@ type VendorItemsEdge {
   node: VendorItem!
 }
 
+"""The `Short` scalar type represents a signed 16-bit integer."""
+scalar Short @specifiedBy(url: "https://scalars.graphql.org/chillicream/short.html")
+
 """An edge in a connection."""
 type MembersEdge {
   """A cursor for use in pagination."""
@@ -5402,6 +6975,15 @@ type DropsFromGameObjectsEdge {
 }
 
 """An edge in a connection."""
+type TomeUnlocksEdge {
+  """A cursor for use in pagination."""
+  cursor: String!
+
+  """The item at the end of the edge."""
+  node: TomeOfKnowledgeEntry!
+}
+
+"""An edge in a connection."""
 type LeaderboardEdge {
   """A cursor for use in pagination."""
   cursor: String!
@@ -5418,6 +7000,3 @@ type ScoreboardEntriesEdge {
   """The item at the end of the edge."""
   node: SkirmishScoreboardEntry!
 }
-
-"""The `Short` scalar type represents a signed 16-bit integer."""
-scalar Short @specifiedBy(url: "https://scalars.graphql.org/chillicream/short.html")

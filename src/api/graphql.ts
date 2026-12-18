@@ -949,11 +949,12 @@ export async function fetchKdTotalsForRange(id: number | string, fromSec: number
   return { kills: data?.k?.totalCount ?? 0, deaths: data?.d?.totalCount ?? 0 };
 }
 
-// Fetch lifetime solo kills for a character (across all time)
+// Fetch lifetime solo kills for a character (across all time).
+// Solo means the killer dealt 100% of the damage (kills.soloOnly is deprecated).
 export async function fetchLifetimeSoloKills(id: number | string, options?: { signal?: AbortSignal }): Promise<number> {
   const query = `
     query LifetimeSolo($id: ID!) {
-      s: kills(first: 1, soloOnly: true, where: { killerCharacterId: { eq: $id } }) { totalCount }
+      s: kills(first: 1, where: { killerCharacterId: { eq: $id }, damagePercent: { eq: 100 } }) { totalCount }
     }
   `;
   const data = await gql<any>(query, { id: String(id) }, { signal: options?.signal });

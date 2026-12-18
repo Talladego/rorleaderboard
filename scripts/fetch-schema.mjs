@@ -24,7 +24,12 @@ const query = getIntrospectionQuery({
 
 const response = await fetch(ENDPOINT, {
   method: 'POST',
-  headers: { 'content-type': 'application/json', accept: 'application/json' },
+  headers: {
+    'content-type': 'application/json',
+    accept: 'application/json',
+    // The production endpoint expects a User-Agent on introspection requests.
+    'user-agent': 'rorleaderboard-schema-fetch/1.0',
+  },
   body: JSON.stringify({ query }),
 });
 if (!response.ok) {
